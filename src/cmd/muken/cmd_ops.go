@@ -380,8 +380,8 @@ func sshArgs(cfg *config.Config, tty bool) []string {
 		args = append(args, "-t")
 	}
 	args = append(args, "-p", strconv.Itoa(cfg.Server.Port))
-	if cfg.Server.SSHKey != "" {
-		args = append(args, "-i", cfg.Server.SSHKey)
+	if key := cfg.SSHKeyPath(); key != "" {
+		args = append(args, "-i", key)
 	}
 	return append(args, cfg.Server.User+"@"+cfg.Server.Host)
 }

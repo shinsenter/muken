@@ -234,7 +234,7 @@ func dialOptions(p *ui.Printer, cfg *config.Config, acceptNew bool) remote.DialO
 		Host:      cfg.Server.Host,
 		Port:      cfg.Server.Port,
 		User:      cfg.Server.User,
-		KeyPath:   cfg.Server.SSHKey,
+		KeyPath:   cfg.SSHKeyPath(),
 		AcceptNew: acceptNew,
 		Confirm:   confirm,
 	}

@@ -107,7 +107,7 @@ func cmdInit(_ context.Context, p *ui.Printer, args []string) error {
 	if err := addWorkers(p, cfg, preset, flags.workers); err != nil {
 		return err
 	}
-	cfg.Server.SSHKey = flags.sshKey
+	cfg.Server.SSHKey = relativeKey(flags.sshKey, global.config)
 	cfg.Agent.Enabled = flags.agent
 	if !flags.agent && p.Interactive {
 		cfg.Agent.Enabled = p.Confirm("Install the monitoring page and alerts (muken agent)?", false)
@@ -296,6 +296,23 @@ func printNextSteps(p *ui.Printer, cfg *config.Config) {
 	}
 	p.Info("  %d. muken doctor            check everything before you deploy", n)
 	p.Info("  %d. muken up                prepare the server and deploy", n+1)
+}
+
+// relativeKey makes a key path relative to the folder of muken.yaml when the key is inside it, so
+// the file also works on another machine or in Docker. Any other path stays as it is.
+func relativeKey(key, configFile string) string {
+	if key == "" || !filepath.IsAbs(key) {
+		return key
+	}
+	dir, err := filepath.Abs(filepath.Dir(configFile))
+	if err != nil {
+		return key
+	}
+	rel, err := filepath.Rel(dir, key)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return key
+	}
+	return filepath.ToSlash(rel)
 }
 
 func writeConfig(path, header string, cfg *config.Config) error {

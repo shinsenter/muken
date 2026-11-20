@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -21,6 +22,9 @@ import (
 const DefaultFile = "muken.yaml"
 
 type Config struct {
+	// dir is the folder of the file that Load read. It is not part of the YAML.
+	dir string
+
 	App         string      `yaml:"app"`
 	Preset      string      `yaml:"preset,omitempty"`
 	Image       string      `yaml:"image"`
@@ -110,7 +114,24 @@ func Load(path string) (*Config, error) {
 		}
 		return nil, err
 	}
-	return Parse(data)
+	c, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	c.dir = filepath.Dir(path)
+	return c, nil
+}
+
+// SSHKeyPath is server.ssh_key as a path that can be opened. A relative path is relative to the
+// folder of muken.yaml, so one file works in Docker (/work) and on the host. The YAML keeps the
+// text as the user wrote it.
+func (c *Config) SSHKeyPath() string {
+	key := c.Server.SSHKey
+	// "~/..." is the home folder of the user: the SSH code expands it.
+	if key == "" || filepath.IsAbs(key) || strings.HasPrefix(key, "~") || c.dir == "" {
+		return key
+	}
+	return filepath.Join(c.dir, key)
 }
 
 // Parse decodes YAML text. ${env:NAME} is replaced by the environment value.

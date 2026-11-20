@@ -611,8 +611,8 @@ func agentOpen(ctx context.Context, p *ui.Printer, global commonFlags) error {
 	p.Info("Open http://localhost:%d (log in with any user name; the password is the output of `muken agent token`). Press Ctrl-C to close the tunnel.", port)
 
 	args := []string{"-N", "-L", fmt.Sprintf("%d:127.0.0.1:%d", port, port), "-p", fmt.Sprint(cfg.Server.Port)}
-	if cfg.Server.SSHKey != "" {
-		args = append(args, "-i", cfg.Server.SSHKey)
+	if key := cfg.SSHKeyPath(); key != "" {
+		args = append(args, "-i", key)
 	}
 	args = append(args, cfg.Server.User+"@"+cfg.Server.Host)
 	return exec.CommandContext(ctx, "ssh", args...).Run()

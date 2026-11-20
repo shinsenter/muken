@@ -5,6 +5,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -111,5 +112,41 @@ func TestMarshalRoundTrip(t *testing.T) {
 	}
 	if _, err := Parse(data); err != nil {
 		t.Fatalf("own output does not parse: %v\n%s", err, data)
+	}
+}
+
+// A relative ssh_key is relative to the folder of muken.yaml, so one file works in Docker and on the host.
+func TestSSHKeyPathIsRelativeToTheConfigFolder(t *testing.T) {
+	dir := t.TempDir()
+	write := func(key string) *Config {
+		file := filepath.Join(dir, "muken.yaml")
+		if err := os.WriteFile(file, []byte(minimal+"  ssh_key: "+key+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	cfg := write(".muken/.ssh/id_ed25519")
+	if want := filepath.Join(dir, ".muken", ".ssh", "id_ed25519"); cfg.SSHKeyPath() != want {
+		t.Errorf("relative key: got %q, want %q", cfg.SSHKeyPath(), want)
+	}
+	if cfg.Server.SSHKey != ".muken/.ssh/id_ed25519" {
+		t.Errorf("the config must keep the text the user wrote, got %q", cfg.Server.SSHKey)
+	}
+	if got := write("/keys/id").SSHKeyPath(); got != "/keys/id" {
+		t.Errorf("an absolute key must stay as it is, got %q", got)
+	}
+	if got := write("~/.ssh/id_ed25519").SSHKeyPath(); got != "~/.ssh/id_ed25519" {
+		t.Errorf("a ~ path must stay as it is, got %q", got)
+	}
+	parsed, _ := Parse([]byte(minimal + "  ssh_key: id\n"))
+	if parsed.SSHKeyPath() != "id" {
+		t.Errorf("Parse has no folder, so the path stays relative to the current folder, got %q", parsed.SSHKeyPath())
+	}
+	if (&Config{}).SSHKeyPath() != "" {
+		t.Error("no key must give an empty path")
 	}
 }

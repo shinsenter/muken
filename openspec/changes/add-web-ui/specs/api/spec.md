@@ -59,7 +59,7 @@ The system SHALL give `GET /v1/presets`, `POST /v1/init`, `GET` and `POST /v1/se
 
 #### Scenario: The first muken.yaml
 - **WHEN** there is no `muken.yaml` and the client posts a preset, an app name and a host
-- **THEN** `muken.yaml` is written, with `server.ssh_key` when a key name was given
+- **THEN** `muken.yaml` is written, with `server.ssh_key` as a path relative to the folder (`.muken/.ssh/<name>`) when a key name was given
 
 #### Scenario: A file exists
 - **WHEN** `muken.yaml` exists
@@ -69,7 +69,7 @@ The system SHALL give `GET /v1/presets`, `POST /v1/init`, `GET` and `POST /v1/se
 - **WHEN** a field is `--force` or `-oProxyCommand=x`
 - **THEN** the answer is `400` and nothing runs
 
-Tests: `TestAPIInitMakesTheFirstConfigOnly`, `TestAPIInitRefusesBadFields`, `TestAPIServerKeyShowsOnlyThePublicKey`, `TestServeBackendInitMakesTheFileAndNeverOverwrites`, `TestInitWritesTheSSHKeyPath`
+Tests: `TestAPIInitMakesTheFirstConfigOnly`, `TestAPIInitRefusesBadFields`, `TestAPIServerKeyShowsOnlyThePublicKey`, `TestServeBackendInitMakesTheFileAndNeverOverwrites`, `TestInitWritesTheSSHKeyPath`, `TestSSHKeyPathIsRelativeToTheConfigFolder`
 
 ### Requirement: Errors tell what to do
 The system SHALL answer an error as `{"error": {"code": "...", "message": "...", "hint": "..."}}` with the hint that the CLI would print.

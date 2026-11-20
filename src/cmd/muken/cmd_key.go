@@ -30,7 +30,7 @@ func serverKey(p *ui.Printer, global commonFlags, name string) error {
 	}
 	p.OK("Created the key %s", privPath)
 	p.Info("Next: muken server create --ssh-pubkey %s.pub", privPath)
-	p.Info("Then set `ssh_key: %s` under `server:` in %s.", privPath, global.config)
+	p.Info("Then set `ssh_key: %s` under `server:` in %s.", relativeKey(privPath, global.config), global.config)
 	p.Warn("The key has no passphrase. Add `.muken` to .dockerignore, so it never goes into your app image. The folder has its own .gitignore.")
 	return nil
 }

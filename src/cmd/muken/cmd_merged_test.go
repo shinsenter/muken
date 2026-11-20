@@ -57,8 +57,16 @@ func TestInitWritesTheSSHKeyPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(cfg)
-	if !strings.Contains(string(data), "ssh_key: "+key) {
-		t.Fatalf("muken.yaml has no ssh_key:\n%s", data)
+	if !strings.Contains(string(data), "ssh_key: .muken/.ssh/id_ed25519") {
+		t.Fatalf("a key inside the folder must be written relative:\n%s", data)
+	}
+	other := filepath.Join(t.TempDir(), "elsewhere", "id")
+	cfg2 := filepath.Join(dir, "other.yaml")
+	if _, _, err := runCmd(t, cmdInit, "-c", cfg2, "--preset", "laravel", "--app", "shop", "--ssh-key", other); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(cfg2); !strings.Contains(string(data), "ssh_key: "+other) {
+		t.Fatalf("a key outside the folder keeps its path:\n%s", data)
 	}
 	if _, _, err := runCmd(t, cmdInit, "-c", cfg, "--preset", "laravel", "--app", "shop"); err == nil {
 		t.Fatal("init must not overwrite an existing file")

@@ -741,7 +741,7 @@ Open http://127.0.0.1:8080. What the example does:
 - `SSHD_AUTHORIZED_KEYS` is for SSH into the container, which is on by default. With no key set, sshd runs and nobody can log in. Do not publish port 22 unless you need it.
 - Run the CLI in the same container: `docker exec -w /work muken muken status`.
 
-With no `muken.yaml` in the folder, the first visit goes to a setup form. It asks what you deploy (a preset), the app name, the server IP, domains and so on, and it does what `muken init` does. It can also make an SSH key and shows the public key to add to your server. The private key stays in `.muken/.ssh` and the page never shows it. `muken.yaml` keeps the path of the key as the container sees it (`/work/.muken/.ssh/...`). The same flags exist on the command line: `muken init --ssh-key <file>`.
+With no `muken.yaml` in the folder, the first visit goes to a setup form. It asks what you deploy (a preset), the app name, the server IP, domains and so on, and it does what `muken init` does. It can also make an SSH key and shows the public key to add to your server. The private key stays in `.muken/.ssh` and the page never shows it. `muken.yaml` keeps the key as a path inside the folder (`.muken/.ssh/id_ed25519`), so the same file works in Docker and on your machine. The same flag exists on the command line: `muken init --ssh-key <file>`. A relative `server.ssh_key` is always relative to the folder of `muken.yaml`.
 
 The app is inside the image in `/source`, and the image copies it to `/var/www/html` at the first start. It needs no network to start. The footer of each page shows the muken version and the copyright.
 

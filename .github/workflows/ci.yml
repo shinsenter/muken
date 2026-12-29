@@ -1,5 +1,5 @@
 # Tests, and a scan for known vulnerabilities.
-#   pull request and push: test and scan.
+#   pull request and push: test, build every release target, and scan.
 #   every Monday: scan again, because a CVE can appear after the merge. A failed run is the report.
 #   called by release.yml before a release is built.
 #
@@ -27,6 +27,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: src
@@ -51,12 +52,27 @@ jobs:
       - name: Test
         run: go test -race ./...
 
-      # A change that breaks one release target must fail here, not at release time.
+  # A change that breaks one release target must fail here, not at release time.
+  # A job of its own, so that it runs next to the tests and not after them.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
       - name: Build every release target
-        run: make -C .. dist
+        run: make dist
 
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: src

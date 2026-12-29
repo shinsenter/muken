@@ -32,6 +32,7 @@ permissions:
 jobs:
   cleanup:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Delete old runs
         env:
@@ -48,7 +49,8 @@ jobs:
           cutoff="$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)"
           echo "Finished runs created before $cutoff (older than $DAYS days)"
 
-          ids="$(gh api --paginate "repos/$REPO/actions/runs" \
+          # -f would turn the request into a POST, which answers 404.
+          ids="$(gh api --method GET --paginate "repos/$REPO/actions/runs" \
             -f status=completed -f created="<$cutoff" -f per_page=100 \
             --jq '.workflow_runs[].id')"
 

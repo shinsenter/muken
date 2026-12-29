@@ -21,6 +21,7 @@ A criterion is done when the run is written in the guide, with the date.
 | 10 | CLI freeze | Open |
 | 11 | Someone else reads the docs and finishes a first deploy | Open |
 | 12 | The darwin and windows binaries run a deploy | Not tested |
+| 13 | Prompts and menu tried by hand on macOS, Linux and Windows Terminal | Terminal tests on macOS only, Windows only compiled |
 
 ## Milestones
 

@@ -12,7 +12,7 @@ Users read `docs/guide.md`. The maintainer, who is learning Go from this code, r
 
 ## Tech
 
-- Go, version in `src/go.mod`. Three dependencies: SSH (`x/crypto`), YAML and age. A new one needs a reason in a change.
+- Go, version in `src/go.mod`. Four dependencies: SSH (`x/crypto`), terminal (`x/term`), YAML and age. A new one needs a reason in a change.
 - CI: GitHub Actions. `ci` tests and scans, `release` builds binaries on a `v*` tag, `image` builds the image on a `v*` tag, `cleanup` deletes old workflow runs.
 - External services: DigitalOcean, Hetzner and Cloudflare APIs, ghcr.io, GitHub. Never call a real one without asking.
 
@@ -47,6 +47,8 @@ Users read `docs/guide.md`. The maintainer, who is learning Go from this code, r
 - English, for an engineer who uses Docker. Short paragraphs, tables for options and steps.
 - GitHub alerts for highlights. The Pages theme is `jekyll-theme-midnight`.
 - Placeholders that cannot be mistaken for real values: `YOUR_SERVER_IP`, `example.com`.
+- `README.md` and `docs/guide.md` SHALL show terminal screenshots from the current build, stored in `docs/img/`, with alt text. Render at 2x or more, show at half size, compress to keep files small.
+- A screenshot shows no personal path, name or host. Take it again when the UI changes.
 - After a change, read it again as the user: no contradictions, old versions or claims the code does not back.
 
 ## Task rules
@@ -67,7 +69,7 @@ Users read `docs/guide.md`. The maintainer, who is learning Go from this code, r
 | Decision | Why |
 |---|---|
 | Cut to the CLI for one server (2026-12-29): no web UI, agent, Kubernetes output, AWS, Google Cloud or Vultr | KISS, and little of it had run on a real setup |
-| `muken migrate` waits on `feature/migrate` until ten conversations give three who would pay | Do not ship before there is demand |
+| `muken migrate` waits on `feature/parked` until ten conversations give three who would pay | Do not ship before there is demand |
 | Similar jobs share a command: `deploy --plan`, `init --list`, `up`, `server key`, `render ci` | Fewer commands to learn |
 | `up` has no setup flag | Safe to repeat: a failed setup leaves the `muken` network missing, so the next `up` runs it all |
 | Keys live in `.muken/` next to `muken.yaml`, with `~/.config/muken/age.key` as fallback | One context per project, and one mount carries it into Docker |

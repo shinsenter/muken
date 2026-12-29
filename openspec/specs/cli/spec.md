@@ -45,22 +45,53 @@ The system SHALL fail `secrets set KEY` when stdin is empty. `KEY=` stores an em
 
 Tests: `TestSecretsSetRefusesEmptyStdin`
 
-### Requirement: Questions are plain lines
-The system SHALL ask each question as text and read one line, with choices as a numbered list.
+### Requirement: Questions on a terminal
+The system SHALL let the user pick with the arrow keys on a capable terminal, and SHALL ask with plain and numbered lines where raw mode or ANSI is missing, such as with `TERM=dumb`.
 
-#### Scenario: Pick from a list
-- **WHEN** the user types `2`, or `1,3` where several are allowed
+#### Scenario: Pick
+- **WHEN** the user moves with the arrows and presses Enter, or types `2` or `1,3` on a plain line
 - **THEN** those choices are taken
 
 #### Scenario: Cancel
-- **WHEN** the user presses Ctrl+C or Ctrl+D, or sends SIGTERM, at a question
-- **THEN** the command ends at once with exit code 130 and takes no default
+- **WHEN** the user presses Ctrl+C, Ctrl+D or Esc, or sends SIGINT or SIGTERM, at a question
+- **THEN** the command ends with exit code 130, takes no default and restores the terminal
+
+#### Scenario: A hidden value
+- **WHEN** `secrets set KEY` asks on a terminal
+- **THEN** what the user types is not shown
 
 #### Scenario: No terminal
 - **WHEN** the input is not a terminal
 - **THEN** the default is taken and nothing waits
 
-Tests: `TestPickFromANumberedList`, `TestPromptsReadOneLine`, `TestPromptEndsOnSignalAndEndOfInput` (skipped on windows), `TestPromptsReturnDefaultsWithoutATerminal`, `TestDevNullAndPipesAreNotTerminals`
+Tests: `TestKeysOnATerminal`, `TestPickFromANumberedList`, `TestPromptsReadOneLine`, `TestPromptEndsOnSignalAndEndOfInput`, `TestPromptsReturnDefaultsWithoutATerminal`, `TestDevNullAndPipesAreNotTerminals`
+
+### Requirement: Check each answer
+The system SHALL check the app name, domains, email and host that `init` asks for, say why an answer is wrong and ask again.
+
+#### Scenario: A wrong domain
+- **WHEN** the user types `example,com`
+- **THEN** muken says why and asks again
+
+Tests: `TestInitChecksEachAnswer`, `TestKeysOnATerminal`
+
+### Requirement: A menu without arguments
+The system SHALL show a menu when `muken` runs without arguments on a terminal, print the command it picks, and print the help otherwise.
+
+#### Scenario: In a script
+- **WHEN** `muken` runs without a terminal
+- **THEN** it prints the help and exits 0
+
+Tests: `TestMenu`
+
+### Requirement: Readable progress
+The system SHALL number the deploy steps on a terminal, never mark a failed step as done, and print no escape code without a color terminal.
+
+#### Scenario: CI
+- **WHEN** the output is not a terminal
+- **THEN** each step is one plain line without a number
+
+Tests: `TestPhasesAreNumberedOnATerminalOnly`, `TestFailedStepNeverShowsSuccess`, `TestPlainOutputHasNoEscapeCodesOrSpinner`, `TestSpinnerLineFitsTheTerminal`
 
 ### Requirement: Read `muken.yaml` strictly
 The system SHALL reject an unknown key, and SHALL still load a file written by an older muken.
@@ -101,3 +132,12 @@ The system SHALL ship muken as a static binary (no CGO, stripped) for linux, dar
 - **THEN** it builds all seven binaries with `CGO_ENABLED=0`, and the windows ones end in `.exe`
 
 Tests: `TestDistBuildsSevenPlatforms`
+
+### Requirement: The accent color can be changed
+`MUKEN_ACCENT` SHALL set the accent to a color of the 256 color palette. Any other value SHALL keep the default.
+
+#### Scenario: A value that is not a color
+- **WHEN** `MUKEN_ACCENT` is `red`
+- **THEN** the default accent is used
+
+Tests: `TestAccentFromEnv`

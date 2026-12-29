@@ -21,7 +21,7 @@ Users read `docs/guide.md`. The maintainer, who is learning Go from this code, r
 | Path | Purpose |
 |---|---|
 | `src/cmd/muken/` | The commands. `main.go` has the table |
-| `src/internal/` | One package per job: `config`, `deploy`, `remote` (SSH runner and fake), `secrets`, `project` (`.muken/`), `provider`, `cloudflare`, `catalog`, `ci`, `ui` |
+| `src/internal/` | One package per job: `config`, `deploy`, `remote` (SSH runner and fake), `secrets`, `project` (`.muken/`), `provider`, `cloudflare`, `catalog`, `ci`, `skill`, `ui` |
 | `src/Dockerfile` | The `cli` image |
 | `src/legal/` | Copies of the root legal texts, made by `make sync-legal` |
 | `third_party/shinsenter-php/` | Read only. See `openspec/upstream.md` |

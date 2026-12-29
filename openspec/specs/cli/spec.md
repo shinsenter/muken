@@ -115,12 +115,12 @@ The system SHALL create and delete servers at DigitalOcean and Hetzner only.
 
 Tests: `TestDigitalOceanCreate`, `TestHetznerCreate`, `TestNew`
 
-### Requirement: Render the CI workflow
-The system SHALL print a GitHub Actions workflow with `render ci`, and no other output kind.
+### Requirement: Render two files
+The system SHALL print a GitHub Actions workflow with `render ci` and an agent skill with `render skill`, and no other output kind.
 
 #### Scenario: Kubernetes
 - **WHEN** the user runs `render k8s`
-- **THEN** it fails and says to use `ci`
+- **THEN** it fails and says to use `ci` or `skill`
 
 Tests: `TestRenderCIPrintsTheWorkflow`, `TestRenderOnlyKnowsCI`
 

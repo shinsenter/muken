@@ -22,6 +22,7 @@ A criterion is done when the run is written in the guide, with the date.
 | 11 | Someone else reads the docs and finishes a first deploy | Open |
 | 12 | The darwin and windows binaries run a deploy | Not tested |
 | 13 | Prompts and menu tried by hand on macOS, Linux and Windows Terminal | Terminal tests on macOS only, Windows only compiled |
+| 14 | One project set up through Claude Code and one through Codex | Not tested, only fake programs |
 
 ## Milestones
 
@@ -38,6 +39,10 @@ A criterion is done when the run is written in the guide, with the date.
 ## Until 1.0
 
 Work on the `0.x` branch. A breaking change uses `!` in the commit type and a line in `CHANGELOG.md`. No new commands.
+
+## Later
+
+`muken mcp` and `confirm: human`: only if the skill is not enough. MCP with the official Go SDK adds about 1.9 MB and 9 modules.
 
 ## Open questions
 

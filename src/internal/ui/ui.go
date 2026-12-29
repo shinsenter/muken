@@ -62,11 +62,6 @@ func New() *Printer {
 	}
 }
 
-func isTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
 // Paint colors s with an ANSI code: 31 red, 32 green, 33 yellow, 36 cyan, 2 dim.
 // It returns s as it is when the output is not a color terminal.
 func (p *Printer) Paint(code, s string) string {

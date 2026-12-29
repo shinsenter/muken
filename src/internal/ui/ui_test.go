@@ -7,8 +7,14 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -132,45 +138,6 @@ func TestRowCountsVisibleCharactersOnly(t *testing.T) {
 	}
 }
 
-func TestBoxPutsShortQuestionOnTheTopEdge(t *testing.T) {
-	p, _, _ := newPlainPrinter()
-	lines := p.box("Your name?", []string{"Jess"}, true)
-	if len(lines) != 4 || !strings.HasPrefix(lines[1], "  ┌ Your name? ─") || !strings.HasSuffix(lines[1], "┐") {
-		t.Fatalf("top edge: %q", lines)
-	}
-	if !strings.HasPrefix(lines[2], "  │ Jess") || !strings.HasSuffix(lines[2], " │") || !strings.HasPrefix(lines[3], "  └") {
-		t.Fatalf("body and bottom: %q", lines)
-	}
-	if visibleLen(lines[1]) != visibleLen(lines[2]) || visibleLen(lines[2]) != visibleLen(lines[3]) {
-		t.Fatalf("all lines must be the same width: %q", lines)
-	}
-}
-
-func TestBoxWrapsALongQuestionAboveTheFrame(t *testing.T) {
-	p, _, _ := newPlainPrinter()
-	long := strings.Repeat("Create the server and pay for it. ", 4)
-	lines := p.box(long, []string{"No"}, true)
-	if !strings.Contains(strings.Join(lines, "\n"), "pay for it.") || strings.Contains(lines[len(lines)-3], "Create") {
-		t.Fatalf("the whole question must be shown: %q", lines)
-	}
-	if !strings.HasPrefix(lines[len(lines)-3], "  ┌─") {
-		t.Fatalf("the frame has no title on the edge: %q", lines)
-	}
-}
-
-func TestReadKey(t *testing.T) {
-	cases := []struct {
-		in   string
-		want key
-	}{{"\r", keyEnter}, {"\x7f", keyBackspace}, {"\x03", keyCancel}, {" ", keySpace}, {"\x1b[A", keyUp}, {"\x1b[B", keyDown}, {"\x1b[C", keyRight}, {"\x1b[D", keyLeft}, {"x", keyRune}}
-	for _, c := range cases {
-		p := &Printer{In: bufio.NewReader(strings.NewReader(c.in))}
-		if got, _, err := p.readKey(); err != nil || got != c.want {
-			t.Errorf("readKey(%q) = %v, %v; want %v", c.in, got, err, c.want)
-		}
-	}
-}
-
 func TestPromptsReturnDefaultsWithoutATerminal(t *testing.T) {
 	p, out, _ := newPlainPrinter()
 	if p.Ask("Name?", "app") != "app" || p.Choose("Pick", []string{"a", "b"}, 1) != 1 || p.Confirm("Sure?", true) != true || p.Multi("Many", []string{"a"}) != nil {
@@ -182,6 +149,110 @@ func TestPromptsReturnDefaultsWithoutATerminal(t *testing.T) {
 	p.Yes = true
 	if !p.Confirm("Sure?", false) {
 		t.Fatal("--yes answers yes")
+	}
+}
+
+// Cron and `</dev/null >/dev/null` must get the defaults, not a question that ends at once.
+func TestDevNullAndPipesAreNotTerminals(t *testing.T) {
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	for _, f := range []*os.File{null, read, write} {
+		if isTerminal(f) {
+			t.Errorf("%s is not a terminal", f.Name())
+		}
+	}
+}
+
+// answering returns a printer on a pretend terminal that types the given lines.
+func answering(lines string) (*Printer, *bytes.Buffer) {
+	p, out, _ := newPlainPrinter()
+	p.Interactive = true
+	p.In = bufio.NewReader(strings.NewReader(lines))
+	return p, out
+}
+
+func TestPromptsReadOneLine(t *testing.T) {
+	p, _ := answering("web\n\n")
+	if a, b := p.Ask("Name?", "app"), p.Ask("Name?", "app"); a != "web" || b != "app" {
+		t.Fatalf("got %q %q", a, b)
+	}
+	p, out := answering("maybe\nn\n\n")
+	if p.Confirm("Sure?", true) || !p.Confirm("Sure?", true) {
+		t.Fatal("n is no, an empty line is the default")
+	}
+	if !strings.Contains(out.String(), "Type y or n") {
+		t.Fatalf("a wrong answer asks again: %q", out.String())
+	}
+}
+
+func TestPickFromANumberedList(t *testing.T) {
+	p, out := answering("9\n2\n\n3, 1\n")
+	options := []string{"a", "b", "c"}
+	if got := p.Choose("Pick", options, 0); got != 1 {
+		t.Fatalf("Choose = %d", got)
+	}
+	if got := p.Choose("Pick", options, 2); got != 2 {
+		t.Fatalf("default = %d", got)
+	}
+	if got := p.Multi("Many", options); !reflect.DeepEqual(got, []int{0, 2}) {
+		t.Fatalf("Multi = %v", got)
+	}
+	if !strings.Contains(out.String(), " 2) b") {
+		t.Fatalf("the list is numbered: %q", out.String())
+	}
+}
+
+// The test binary runs itself: a prompt that waits must end on a signal and on the end of input.
+func TestPromptEndsOnSignalAndEndOfInput(t *testing.T) {
+	if os.Getenv("MUKEN_TEST_PROMPT") == "1" {
+		p := New()
+		p.Interactive = true
+		p.Confirm("Waiting?", true)
+		os.Exit(0) // the prompt must not return an answer
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot send these signals to a process")
+	}
+	for name, end := range map[string]func(*os.Process, io.Closer) error{
+		"SIGINT":       func(p *os.Process, _ io.Closer) error { return p.Signal(os.Interrupt) },
+		"SIGTERM":      func(p *os.Process, _ io.Closer) error { return p.Signal(syscall.SIGTERM) },
+		"end of input": func(_ *os.Process, in io.Closer) error { return in.Close() },
+	} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestPromptEndsOnSignalAndEndOfInput$")
+		cmd.Env = append(os.Environ(), "MUKEN_TEST_PROMPT=1")
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		hung := time.AfterFunc(10*time.Second, func() { cmd.Process.Kill() })
+		if _, err := out.Read(make([]byte, 1)); err != nil { // the question is on screen
+			t.Fatal(err)
+		}
+		if err := end(cmd.Process, in); err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, out)
+		cmd.Wait()
+		hung.Stop()
+		if code := cmd.ProcessState.ExitCode(); code != 130 {
+			t.Errorf("%s: exit code %d, want 130", name, code)
+		}
 	}
 }
 

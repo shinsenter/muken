@@ -5,41 +5,27 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	"golang.org/x/term"
 )
 
 var ansiCodes = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
 func visibleLen(s string) int { return utf8.RuneCountInString(ansiCodes.ReplaceAllString(s, "")) }
 
-// width is the line width for sections, rows and prompts. It follows the
-// terminal, between 40 and 100 columns, and is 80 when output is not a terminal.
-func (p *Printer) width() int {
-	f, ok := p.Out.(*os.File)
-	if !ok {
-		return 80
-	}
-	w, _, err := term.GetSize(int(f.Fd()))
-	if err != nil {
-		return 80
-	}
-	return min(max(w, 40), 100)
-}
+// lineWidth is the width of sections and lists. It does not follow the terminal.
+const lineWidth = 80
 
 func (p *Printer) Section(title string) {
 	p.endStep(true)
-	dots := strings.Repeat(".", max(2, p.width()-6-visibleLen(title)))
+	dots := strings.Repeat(".", max(2, lineWidth-6-visibleLen(title)))
 	fmt.Fprintf(p.Out, "\n  %s %s\n", p.Paint(Heading, title), p.Paint(Dim, dots))
 }
 
 func (p *Printer) Row(label, value string) {
 	p.endStep(true)
-	dots := strings.Repeat(".", max(2, p.width()-6-visibleLen(label)-visibleLen(value)))
+	dots := strings.Repeat(".", max(2, lineWidth-6-visibleLen(label)-visibleLen(value)))
 	fmt.Fprintf(p.Out, "  %s %s %s\n", label, p.Paint(Dim, dots), value)
 }
 

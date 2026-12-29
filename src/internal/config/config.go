@@ -259,6 +259,12 @@ func (c *Config) Validate() error {
 	return ui.Errf("edit muken.yaml, then run again", "muken.yaml has %d problem(s):\n  - %s", len(problems), strings.Join(problems, "\n  - "))
 }
 
+// ValidApp and ValidDomain are the rules of Validate, for a question that checks while asking.
+func ValidApp(name string) bool { return nameRe.MatchString(name) }
+
+// ValidDomain reports whether name is a host name that can get a certificate.
+func ValidDomain(name string) bool { return hostRe.MatchString(name) }
+
 func (c *Config) checkBasics() []string {
 	var problems []string
 	if !nameRe.MatchString(c.App) {

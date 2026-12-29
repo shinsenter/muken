@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -101,7 +102,7 @@ func cmdInit(_ context.Context, p *ui.Printer, args []string) error {
 	}
 	cfg := &config.Config{Preset: preset.Name, App: flags.app}
 	if cfg.App == "" {
-		cfg.App = p.Ask("App name (letters, digits, '-')", suggestName(cwd))
+		cfg.App = p.AskValid("App name (letters, digits, '-')", suggestName(cwd), checkApp)
 	}
 	cfg.Image = askImage(p, preset, flags)
 	askAccess(p, cfg, flags)
@@ -193,7 +194,7 @@ func askPHPVersion(p *ui.Printer) string {
 func askAccess(p *ui.Printer, cfg *config.Config, flags initFlags) {
 	domains := flags.domains
 	if domains == "" {
-		domains = p.Ask("Domain name(s), comma separated (empty = server IP over HTTP)", "")
+		domains = p.AskValid("Domain name(s), comma separated (empty = server IP over HTTP)", "", checkDomains)
 	}
 	cfg.Domains = splitList(domains)
 	cfg.TLS = "letsencrypt"
@@ -213,13 +214,51 @@ func askAccess(p *ui.Printer, cfg *config.Config, flags initFlags) {
 	if cfg.TLS != "none" {
 		cfg.Email = flags.email
 		if cfg.Email == "" {
-			cfg.Email = p.Ask("Email for certificate notices", "")
+			cfg.Email = p.AskValid("Email for certificate notices", "", checkEmail(cfg.TLS))
 		}
 	}
 	cfg.Server.Host = flags.host
 	if cfg.Server.Host == "" {
-		cfg.Server.Host = p.Ask("Server IP (empty = create one later with `muken server create`)", "")
+		cfg.Server.Host = p.AskValid("Server IP (empty = create one later with `muken server create`)", "", checkHost)
 	}
+}
+
+// The checks of the questions. Each error is the one line shown under a wrong answer.
+func checkApp(name string) error {
+	if !config.ValidApp(name) {
+		return errors.New("use 1-31 lowercase letters, digits or '-', starting with a letter or digit")
+	}
+	return nil
+}
+
+func checkDomains(text string) error {
+	for _, domain := range splitList(text) {
+		if !config.ValidDomain(domain) {
+			return fmt.Errorf("%q is not a host name. Example: shop.example.com", domain)
+		}
+	}
+	return nil
+}
+
+// checkEmail lets an empty answer pass with Cloudflare: only Let's Encrypt needs the address.
+func checkEmail(tls string) func(string) error {
+	return func(email string) error {
+		if email == "" && tls != "letsencrypt" {
+			return nil
+		}
+		at := strings.LastIndex(email, "@")
+		if at < 1 || at == len(email)-1 || strings.ContainsAny(email, " \t") {
+			return errors.New("type an email address, such as you@example.com")
+		}
+		return nil
+	}
+}
+
+func checkHost(host string) error {
+	if strings.ContainsAny(host, " \t/@,") {
+		return errors.New("type one IP address or host name, without user or spaces")
+	}
+	return nil
 }
 
 func askServices(p *ui.Printer, cfg *config.Config, preset catalog.Preset, flags initFlags) {

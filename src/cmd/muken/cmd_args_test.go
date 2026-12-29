@@ -208,6 +208,33 @@ func TestRollbackWithoutATerminalNeedsYes(t *testing.T) {
 	}
 }
 
+func TestInitChecksEachAnswer(t *testing.T) {
+	cases := []struct {
+		name  string
+		check func(string) error
+		good  []string
+		bad   []string
+	}{
+		{"app", checkApp, []string{"shop", "a-1"}, []string{"", "Shop", "a b"}},
+		{"domains", checkDomains, []string{"", "a.example.com, b.example.com"}, []string{"example,com", "http://a.com"}},
+		{"email", checkEmail("letsencrypt"), []string{"a@example.com"}, []string{"", "a", "@b", "a b@c"}},
+		{"email, Cloudflare", checkEmail("cloudflare"), []string{""}, []string{"a"}},
+		{"host", checkHost, []string{"", "192.0.2.1", "server.example.com", "2001:db8::1"}, []string{"a b", "root@a", "http://a"}},
+	}
+	for _, c := range cases {
+		for _, answer := range c.good {
+			if err := c.check(answer); err != nil {
+				t.Errorf("%s %q: %v", c.name, answer, err)
+			}
+		}
+		for _, answer := range c.bad {
+			if c.check(answer) == nil {
+				t.Errorf("%s %q must be refused", c.name, answer)
+			}
+		}
+	}
+}
+
 var (
 	appended    = regexp.MustCompile(`"\s*\+$`)
 	placeholder = regexp.MustCompile("<[^<>`]*>")

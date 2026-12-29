@@ -37,6 +37,7 @@ The tests never touch a real server, Docker or the network.
 | `src/internal/secrets/` | Keeps secrets encrypted in the repository (age) | A small vault |
 | `src/internal/project/` | The `.muken` folder next to `muken.yaml` that holds the keys, with its own `.gitignore` | A small helper |
 | `src/internal/ci/` | Prints a GitHub Actions file | A template renderer |
+| `src/internal/skill/` | The `SKILL.md` for AI agents, and the first message the menu sends them | A text resource |
 | `src/internal/ui/` | Prints progress, sections and rows, questions with arrow keys or numbered lines, formats errors with a hint. The colors are in `theme.go` | A console helper |
 | `src/legal/` and the root texts | The license, notice, name policy and third-party licenses, compiled into the binary (`muken version --license`) | `resources/` files read at start |
 | `src/Dockerfile` | The Docker image: `docker build -f src/Dockerfile .` | The Dockerfile of a PHP app |

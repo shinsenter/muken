@@ -230,9 +230,9 @@ muken asks:
 
 Move with the arrows and press Enter. In a list where you can pick several, Space marks each one. A text question shows its default; press Enter to take it. A wrong app name, domain, email or host is reported under the question, and you correct it there. Esc, Ctrl+C or Ctrl+D cancels with exit code 130.
 
-`muken` alone, on a terminal, shows a menu: set up the project, or, once `muken.yaml` exists, status, plan, deploy, logs and check. It prints each command before it runs it.
+`muken` alone, on a terminal, shows a menu: set up the project, or, once `muken.yaml` exists, status, plan, deploy, logs and check. The menu also adds the [AI agent skill](#ai-agents) and starts Claude Code or Codex when it is installed. It prints each command before it runs it.
 
-<img src="img/menu.png" width="772" alt="The muken menu in a terminal: Status, Plan a deploy, Deploy, Logs, Check (doctor) and Help, with Status selected">
+<img src="img/menu.png" width="772" alt="The muken menu in a terminal: Status, Plan a deploy, Deploy, Logs, Check (doctor) and Help, with Status selected. Below Help, the menu also offers Add the AI agent skill, and Start Claude Code or Start Codex when installed">
 
 <img src="img/init.png" width="772" alt="muken init in a terminal: the answered questions for a Laravel app (name, image, domain, server, database, Redis) and a list of background workers to mark with Space">
 
@@ -412,6 +412,7 @@ Every command takes `-c <file>` (default `muken.yaml`), `--yes`, `--accept-new` 
 | `secrets init\|set\|unset\|list` | Encrypted secrets in the repository |
 | `dns sync\|purge` | Cloudflare records and cache |
 | `render ci` | Print a GitHub Actions workflow (`--branch`) |
+| `render skill` | Print the [AI agent skill](#ai-agents) (`SKILL.md`) |
 | `version` | Print the version. `--license` shows the license, the notices and the name policy. `--third-party` lists the software inside muken |
 
 
@@ -642,6 +643,56 @@ Every push to `main` then:
 3. Runs `muken deploy --yes --accept-new`.
 
 Update `MUKEN_VERSION` when you upgrade.
+
+### AI agents
+
+You can ask Claude Code or Codex in plain words to set up the project, check it or explain a failure. muken has no AI inside and calls no AI service. It gives the agent a skill, a text file that says what to do with muken.
+
+Run `muken` alone and pick from the menu:
+
+| Menu item | What it does |
+|---|---|
+| Add the AI agent skill | Asks, then writes `.claude/skills/muken/SKILL.md` (Claude Code) and `.agents/skills/muken/SKILL.md` (Codex). It does not replace a file that differs unless you answer yes, and does not write through a symbolic link |
+| Start Claude Code, Start Codex | Shown when `claude` or `codex` is on your `PATH`. Starts it with a first message that asks it to read and plan only |
+
+`muken render skill` prints the same text, if you prefer to place it yourself.
+
+The skill tells the agent to read and plan: `doctor`, `status`, `deploy --plan`, `logs`. It also lets the agent run `init` (writes `muken.yaml` on your machine) and `render ci` (prints a workflow). You run every command that changes a server: `up`, `deploy`, `rollback`, `scale`, `maintenance`, `server create` and `delete`, `dns`, `secrets`.
+
+> [!WARNING]
+> muken cannot enforce this. An agent that has a shell and your SSH key can do anything you can, with muken or with `ssh`. It can read `.muken/age.key`, and `muken logs` can print secrets of your app. An agent that muken starts also inherits your environment, with `DIGITALOCEAN_TOKEN` or `HCLOUD_TOKEN` if you set them. The skill is advice, not a lock.
+
+What limits an agent more:
+
+- Do not give its session your tokens or a usable SSH key.
+- Deploy only from CI (`muken render ci`), with a required reviewer on the CI environment.
+- Use the permission rules of your agent. For Claude Code, this in `.claude/settings.json` asks before a change and blocks reading the keys. It can be bypassed, for example by another spelling of the command or a script that opens the file. See [Claude Code permissions](https://code.claude.com/docs/en/permissions). For Codex, see its own documentation.
+
+```json
+{
+  "permissions": {
+    "ask": [
+      "Bash(muken up *)",
+      "Bash(muken deploy *)",
+      "Bash(muken rollback *)",
+      "Bash(muken scale *)",
+      "Bash(muken maintenance *)",
+      "Bash(muken unlock *)",
+      "Bash(muken server *)",
+      "Bash(muken dns *)",
+      "Bash(muken secrets *)",
+      "Bash(muken exec *)",
+      "Bash(muken ssh *)",
+      "Bash(ssh *)"
+    ],
+    "deny": [
+      "Read(.muken/**)",
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
+  }
+}
+```
 
 ### Private images
 

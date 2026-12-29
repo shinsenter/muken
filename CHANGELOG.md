@@ -3,6 +3,7 @@
 All notable changes are in this file.
 
 ## [Unreleased]
+- `muken render skill` prints a `SKILL.md` for Claude Code and Codex. The menu of `muken` can write it into the project and start `claude` or `codex`. The skill is advice: muken cannot enforce it.
 - `MUKEN_ACCENT` (0-255) changes the accent color of the console.
 - **Breaking:** `muken rollback` without a terminal (CI, cron, a pipe) needs `--yes`. `deploy` did not change.
 - **Breaking:** removed the AWS, Google Cloud and Vultr providers. Use `digitalocean` or `hetzner`. A server you already have still works: keep its `server.host` and `server.user`.

@@ -49,7 +49,7 @@ var commands = map[string]command{
 	"unlock":      {cmdUnlock, "Remove a stale deploy lock", "Operate"},
 	"secrets":     {cmdSecrets, "Keep secrets encrypted in the repository", "Configure"},
 	"dns":         {cmdDNS, "Sync Cloudflare DNS records or purge the cache", "Configure"},
-	"render":      {cmdRender, "Print a GitHub Actions workflow", "Configure"},
+	"render":      {cmdRender, "Print a CI workflow or an AI agent skill", "Configure"},
 	"version":     {cmdVersion, "Print the version, or the license with --license", "Other"},
 }
 
@@ -64,7 +64,15 @@ func run(args []string) int {
 	defer stop()
 
 	if len(args) == 0 && p.Interactive {
-		args = menu(p)
+		item := menu(p)
+		if item.action != nil {
+			if err := item.action(p); err != nil {
+				p.Fail(err)
+				return 1
+			}
+			return 0
+		}
+		args = item.args
 	}
 	if len(args) == 0 || (args[0] == "help" && len(args) == 1) || args[0] == "-h" || args[0] == "--help" {
 		usage(p)

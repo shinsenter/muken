@@ -216,6 +216,9 @@ func TestMenu(t *testing.T) {
 	}
 	for _, configured := range []bool{true, false} {
 		for _, item := range menuItems(configured) {
+			if item.action != nil {
+				continue
+			}
 			if _, ok := commands[item.args[0]]; !ok && item.args[0] != "help" {
 				t.Errorf("%s: unknown command %v", item.label, item.args)
 			}
@@ -225,7 +228,7 @@ func TestMenu(t *testing.T) {
 	p.Interactive = true
 	p.In = bufio.NewReader(strings.NewReader("2\n"))
 	t.Chdir(t.TempDir())
-	if got := menu(p); !reflect.DeepEqual(got, []string{"help"}) {
+	if got := menu(p).args; !reflect.DeepEqual(got, []string{"help"}) {
 		t.Errorf("got %v", got)
 	}
 }

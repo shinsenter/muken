@@ -18,6 +18,7 @@ import (
 	"github.com/shinsenter/muken/internal/provider"
 	"github.com/shinsenter/muken/internal/remote"
 	"github.com/shinsenter/muken/internal/secrets"
+	"github.com/shinsenter/muken/internal/skill"
 	"github.com/shinsenter/muken/internal/ui"
 )
 
@@ -482,8 +483,13 @@ func cmdRender(_ context.Context, p *ui.Printer, args []string) error {
 	if err := maxArgs(flagSet, 1); err != nil {
 		return err
 	}
-	if flagSet.Arg(0) != "ci" {
-		return ui.Errf("example: muken render ci > .github/workflows/muken-deploy.yml", "use ci")
+	switch flagSet.Arg(0) {
+	case "skill":
+		fmt.Fprint(p.Out, skill.Text)
+		return nil
+	case "ci":
+	default:
+		return ui.Errf("example: muken render ci > .github/workflows/muken-deploy.yml", "use ci or skill")
 	}
 	fmt.Fprint(p.Out, ci.GitHubWorkflow(*branch, version))
 	fmt.Fprintln(p.Err, "Add the repository secrets MUKEN_SSH_KEY and (if you use secrets) MUKEN_AGE_KEY.")

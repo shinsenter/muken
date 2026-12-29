@@ -85,7 +85,11 @@ The system SHALL start the previous release, check its health, move traffic to i
 - **WHEN** the user runs `rollback`
 - **THEN** the command fails and names the `muken deploy --image <old image>` command to run
 
-Tests: `TestRollback`, `TestRollbackWithoutHistory`, `TestRollbackAfterPrune`
+#### Scenario: No terminal to confirm
+- **WHEN** `rollback` runs without a terminal and without `--yes`
+- **THEN** it fails before it connects and says to add `--yes`
+
+Tests: `TestRollback`, `TestRollbackWithoutHistory`, `TestRollbackAfterPrune`, `TestRollbackWithoutATerminalNeedsYes`
 
 ### Requirement: Show the plan without acting
 The system SHALL describe what a deploy would do when the user runs `deploy --plan`, and change nothing.

@@ -27,7 +27,7 @@ The system SHALL build on `alpine:latest` and run `apk upgrade` at build time.
 - **WHEN** CI builds the image
 - **THEN** the base and its packages are the newest at that time
 
-Tests: none yet
+Tests: `TestImageUsesTheLatestBase`
 
 ### Requirement: Scan before publish
 The system SHALL fail the build when Trivy finds a HIGH or CRITICAL vulnerability that has a fix.

@@ -72,7 +72,7 @@ The system SHALL turn maintenance off after `up` and `scale`, which deploy witho
 - **WHEN** maintenance is on and the user runs `up` or `scale`
 - **THEN** maintenance is off after the deploy
 
-Tests: none yet
+Tests: `TestUpAndScaleTurnMaintenanceOff`
 
 ### Requirement: Show the state
 The system SHALL show whether maintenance is on in `status`, and mention it in `deploy --plan`.

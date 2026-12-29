@@ -3,12 +3,16 @@
 All notable changes are in this file.
 
 ## [Unreleased]
+- `MUKEN_ACCENT` (0-255) changes the accent color of the console.
 - **Breaking:** `muken rollback` without a terminal (CI, cron, a pipe) needs `--yes`. `deploy` did not change.
 - **Breaking:** removed the AWS, Google Cloud and Vultr providers. Use `digitalocean` or `hetzner`. A server you already have still works: keep its `server.host` and `server.user`.
 - **Breaking:** removed `muken render k8s`. `render ci` stays.
-- **Breaking:** removed the web UI, `muken serve` and the `/setup` form. One Docker image remains, muken on `alpine`, tagged `latest`. The `:cli` tags are gone. The branch `feature/web-ui` keeps the old code.
+- **Breaking:** removed the web UI, `muken serve` and the `/setup` form. One Docker image remains, muken on `alpine`, tagged `latest`. The `:cli` tags are gone. The branch `feature/parked` keeps the old code.
 - **Breaking:** removed the monitoring sidecar, the `muken agent` command and `init --agent`. An `agent:` block in `muken.yaml` still loads, with a warning. The guide (Troubleshooting) says how to remove a running sidecar.
-- **Breaking:** questions are plain lines. Pick from a list by number, not with the arrow keys.
+- Questions: arrows move, Enter picks, Space marks. A wrong app name, domain, email or host is reported at the question. With `TERM=dumb` or a console without ANSI the questions are numbered lines. Without a terminal the default is taken, as before.
+- `muken` alone on a terminal shows a menu and prints the command it runs. Without a terminal it prints the help.
+- On a terminal the steps of a deploy are numbered.
+- `muken secrets set KEY` on a terminal asks for the value and never shows it. Enter ends it; Ctrl+D cancels.
 - **Breaking:** a command stops on words it does not read, so `muken deploy web --plan` no longer deploys without the flag. `secrets unset` needs a key.
 - Fix: `secrets set KEY` with nothing on stdin fails instead of storing an empty value. `KEY=` still stores one.
 - Fix: Ctrl+C and SIGTERM end a question at once.

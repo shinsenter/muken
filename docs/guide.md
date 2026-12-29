@@ -228,7 +228,21 @@ muken asks:
 - which database, or none
 - whether you want Redis or background workers
 
-Type each answer and press Enter. An empty line takes the value in brackets. A list is numbered: type the number, or numbers such as `1,3` where you can pick several. Ctrl+C or Ctrl+D cancels. It writes `muken.yaml`. Nothing else changes.
+Move with the arrows and press Enter. In a list where you can pick several, Space marks each one. A text question shows its default; press Enter to take it. A wrong app name, domain, email or host is reported under the question, and you correct it there. Esc, Ctrl+C or Ctrl+D cancels with exit code 130.
+
+`muken` alone, on a terminal, shows a menu: set up the project, or, once `muken.yaml` exists, status, plan, deploy, logs and check. It prints each command before it runs it.
+
+<img src="img/menu.png" width="772" alt="The muken menu in a terminal: Status, Plan a deploy, Deploy, Logs, Check (doctor) and Help, with Status selected">
+
+<img src="img/init.png" width="772" alt="muken init in a terminal: the answered questions for a Laravel app (name, image, domain, server, database, Redis) and a list of background workers to mark with Space">
+
+| Where | What you get |
+|---|---|
+| A terminal | Keys and color |
+| `NO_COLOR` set | The same, without color |
+| `TERM=dumb`, or a console without ANSI | Numbered lines: type the number, or `1,3` to pick several |
+| `MUKEN_ACCENT=208` | Another accent color, a number from 0 to 255 of the 256 color palette. Other values keep the default |
+| Not a terminal (CI, cron, a pipe) | No questions: the default is taken. `rollback` needs `--yes` |
 
 > [!TIP]
 > `muken init` asks for the Docker image. Press Enter to take the stock shinsenter image and try muken first. For your own app, build an image `FROM` a shinsenter image, push it to a registry, and give its name. muken only pulls it on the server.
@@ -341,6 +355,14 @@ flowchart LR
 9. Keep the old release stopped for `muken rollback`. Remove older ones.
 
 Any failure before step 6 leaves the old release running.
+
+A deploy that works looks like this:
+
+<img src="img/deploy.png" width="772" alt="muken deploy in a terminal: the plan, the question Deploy now, five numbered steps with check marks, and a summary that says the release is live">
+
+When a check fails, muken shows the last log lines, marks the failed step and says what to do next:
+
+<img src="img/deploy-error.png" width="772" alt="A failed muken deploy: a PHP fatal error in the log lines, a cross on the health check step, and the hint that the old version still serves traffic">
 
 > [!IMPORTANT]
 > Migrations run while the old code still serves, so write them to work with both versions: add columns before you use them, and remove them one release later.
@@ -527,6 +549,7 @@ Give each app its own `muken.yaml` and `app:` name, the same `server.host`. They
 ```shell
 muken secrets init                    # once: creates .muken/age.key next to muken.yaml
 muken secrets set APP_KEY=base64:...  # encrypted into muken.secrets.age
+muken secrets set DB_PASSWORD         # asks for the value and does not show it
 printf %s "$TOKEN" | muken secrets set API_TOKEN
 muken secrets list                    # key names only; --reveal shows values
 ```

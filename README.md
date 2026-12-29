@@ -20,6 +20,10 @@ muken up        # prepare the server, set DNS and deploy
 muken deploy    # every later release
 ```
 
+<img src="docs/img/init.png" width="772" alt="muken init in a terminal: the answered questions for a Laravel app (name, image, domain, server, database, Redis) and a list of background workers to mark with Space">
+
+<img src="docs/img/deploy.png" width="772" alt="muken deploy in a terminal: the plan, the question Deploy now, five numbered steps with check marks, and a summary that says the release is live">
+
 The guide has the details, including how to get a server: [Quick start](docs/guide.md#quick-start).
 
 ## The idea

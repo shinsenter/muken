@@ -37,7 +37,7 @@ The tests never touch a real server, Docker or the network.
 | `src/internal/secrets/` | Keeps secrets encrypted in the repository (age) | A small vault |
 | `src/internal/project/` | The `.muken` folder next to `muken.yaml` that holds the keys, with its own `.gitignore` | A small helper |
 | `src/internal/ci/` | Prints a GitHub Actions file | A template renderer |
-| `src/internal/ui/` | Prints progress, sections and rows, line questions and numbered lists, formats errors with a hint. The colors are in `theme.go` | A console helper |
+| `src/internal/ui/` | Prints progress, sections and rows, questions with arrow keys or numbered lines, formats errors with a hint. The colors are in `theme.go` | A console helper |
 | `src/legal/` and the root texts | The license, notice, name policy and third-party licenses, compiled into the binary (`muken version --license`) | `resources/` files read at start |
 | `src/Dockerfile` | The Docker image: `docker build -f src/Dockerfile .` | The Dockerfile of a PHP app |
 | `.github/workflows/` | `ci` (test and scan), `release` (binaries), `image` (Docker image), `cleanup` (deletes old workflow runs every week) | The pipeline files |
@@ -128,7 +128,7 @@ When you add or update a dependency, run `src/scripts/third-party-notices.sh` an
 
 - Tell the user what to do next. A user-facing error comes from `ui.Errf(hint, ...)`, with the fix in the hint. Tests and docs quote these messages, so change them on purpose.
 - Anything that changes the server goes through `remote.Runner`, so a test can watch it.
-- A new dependency needs a reason. Today there are three: SSH (`x/crypto`), YAML and age.
+- A new dependency needs a reason. Today there are four: SSH (`x/crypto`), YAML, age and `x/term` (raw keyboard mode and terminal width for the questions).
 - A command that can interrupt a running app warns before it acts, in its output and in the guide section "When an interruption is possible".
 - Keep tests offline.
 - Every Go file starts with the two-line header (`Copyright 2026 Mai Nhut Tan` and the SPDX line `Apache-2.0`).

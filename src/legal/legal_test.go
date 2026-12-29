@@ -26,7 +26,7 @@ func TestLicenseTextsAreInTheBinary(t *testing.T) {
 
 // A new dependency must come with its license text. Run src/scripts/third-party-notices.sh if this fails.
 func TestEveryModuleHasItsNotice(t *testing.T) {
-	for _, target := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}} {
+	for _, target := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"linux", "arm"}, {"darwin", "amd64"}, {"darwin", "arm64"}, {"windows", "amd64"}, {"windows", "arm64"}} {
 		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}", "github.com/shinsenter/muken/cmd/muken")
 		cmd.Env = append(cmd.Environ(), "GOOS="+target[0], "GOARCH="+target[1])
 		out, err := cmd.Output()

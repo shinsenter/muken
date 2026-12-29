@@ -52,7 +52,7 @@ go_license() {
     cat "$(go_license)"
 
     # The modules differ a little per system (x/sys, for one), so list them for every release target.
-    for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+    for target in linux/amd64 linux/arm64 linux/arm darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
         GOOS="${target%/*}" GOARCH="${target#*/}" go list -deps \
             -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/muken
     done |

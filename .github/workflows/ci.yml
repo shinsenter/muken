@@ -51,6 +51,10 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      # A change that breaks one release target must fail here, not at release time.
+      - name: Build every release target
+        run: make -C .. dist
+
   scan:
     runs-on: ubuntu-latest
     defaults:

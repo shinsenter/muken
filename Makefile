@@ -7,7 +7,7 @@ GO := cd src && go
 .PHONY: build test check check-ci t dist sync-legal
 
 build:
-	CGO_ENABLED=0 $(GO) build -ldflags '$(LDFLAGS)' -o ../dist/muken ./cmd/muken
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o ../dist/muken ./cmd/muken
 
 test:
 	$(GO) vet ./...
@@ -26,12 +26,13 @@ check-ci:
 t:
 	@bash -o pipefail -c "cd src && go test $(or $(PKG),./...) $(if $(RUN),-run '$(RUN)') 2>&1 | tail -20"
 
-# Static binaries for every platform. The linux ones are also what `muken agent install` uploads.
+# Static binaries for every platform, in dist/ (not tracked by git).
+PLATFORMS := linux/amd64 linux/arm64 linux/arm darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 dist:
-	@for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
-		os=$${target%/*}; arch=$${target#*/}; \
-		echo "build dist/muken-$$os-$$arch"; \
-		(cd src && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o ../dist/muken-$$os-$$arch ./cmd/muken) || exit 1; \
+	@for target in $(PLATFORMS); do \
+		os=$${target%/*}; arch=$${target#*/}; ext=; [ $$os = windows ] && ext=.exe; \
+		echo "build dist/muken-$$os-$$arch$$ext"; \
+		(cd src && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o ../dist/muken-$$os-$$arch$$ext ./cmd/muken) || exit 1; \
 	done
 
 # The legal texts at the root are the source. go:embed cannot read a parent folder, so src/legal/ holds copies.

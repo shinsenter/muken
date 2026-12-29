@@ -372,3 +372,11 @@ func TestVerboseStepIsPlainEvenOnAColorTerminal(t *testing.T) {
 		t.Fatalf("a spinner would overwrite the verbose lines: %q", out.String())
 	}
 }
+
+func TestAccentFromEnv(t *testing.T) {
+	for in, want := range map[string]string{"208": "38;5;208", "0": "38;5;0", "": "38;5;154", "256": "38;5;154", "red": "38;5;154", "1m\x1b[2J": "38;5;154"} {
+		if got := accent(in); got != want {
+			t.Errorf("accent(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

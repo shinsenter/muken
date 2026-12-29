@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -205,6 +206,27 @@ func TestRollbackWithoutATerminalNeedsYes(t *testing.T) {
 	err = cmdRollback(context.Background(), quietPrinter(), []string{"-c", file, "--yes"})
 	if dials != 1 || err == nil || !strings.Contains(err.Error(), "no server") {
 		t.Fatalf("--yes must go on to connect: err=%v dials=%d", err, dials)
+	}
+}
+
+// Without a terminal `muken` alone prints the help, and every menu entry is a real command.
+func TestMenu(t *testing.T) {
+	if code := run(nil); code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	for _, configured := range []bool{true, false} {
+		for _, item := range menuItems(configured) {
+			if _, ok := commands[item.args[0]]; !ok && item.args[0] != "help" {
+				t.Errorf("%s: unknown command %v", item.label, item.args)
+			}
+		}
+	}
+	p := quietPrinter()
+	p.Interactive = true
+	p.In = bufio.NewReader(strings.NewReader("2\n"))
+	t.Chdir(t.TempDir())
+	if got := menu(p); !reflect.DeepEqual(got, []string{"help"}) {
+		t.Errorf("got %v", got)
 	}
 }
 

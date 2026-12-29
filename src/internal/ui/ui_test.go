@@ -258,6 +258,20 @@ func TestPromptEndsOnSignalAndEndOfInput(t *testing.T) {
 	}
 }
 
+func TestPhasesAreNumberedOnATerminalOnly(t *testing.T) {
+	for _, terminal := range []bool{true, false} {
+		p, out, _ := newPlainPrinter()
+		p.Interactive = terminal
+		p.Steps(2)
+		p.Phase("Pull")
+		p.Step("Drain")
+		p.Phase("Switch")
+		if got := strings.Contains(out.String(), "[1/2] Pull") && strings.Contains(out.String(), "[2/2] Switch"); got != terminal {
+			t.Errorf("terminal=%v: %q", terminal, out.String())
+		}
+	}
+}
+
 // colorPrinter is a printer on a pretend color terminal of the given width.
 func colorPrinter(cols int) (*Printer, *bytes.Buffer) {
 	p, out, _ := newPlainPrinter()

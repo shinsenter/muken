@@ -60,6 +60,15 @@ func (e *Engine) Deploy(ctx context.Context, opts DeployOptions) (*Result, error
 	release := e.Now().UTC().Format(releaseLayout)
 	hold := e.maintenanceActive(ctx) && opts.KeepMaintenance
 
+	// Start, health check and traffic always run; pull and migration may not.
+	steps := 3
+	if !opts.SkipPull {
+		steps++
+	}
+	if !opts.SkipMigrate && strings.TrimSpace(e.Cfg.Web.Migrate) != "" {
+		steps++
+	}
+	e.UI.Steps(steps)
 	if err := e.prepare(ctx, image, release, opts); err != nil {
 		return nil, err
 	}
@@ -106,7 +115,7 @@ func (e *Engine) prepare(ctx context.Context, image, release string, opts Deploy
 		return err
 	}
 	if !opts.SkipPull {
-		e.UI.Step("Pulling %s", image)
+		e.UI.Phase("Pulling %s", image)
 		if _, err := e.R.Run(ctx, "docker pull "+quote(image)); err != nil {
 			return ui.Wrap(err, "check the image name and `docker login` on the server for private images", "cannot pull %s", image)
 		}
@@ -122,7 +131,7 @@ func (e *Engine) migrate(ctx context.Context, image string) error {
 	if script == "" {
 		return nil
 	}
-	e.UI.Step("Running migrations")
+	e.UI.Phase("Running migrations")
 	args := []string{"docker", "run", "--rm", "--network", "muken", "--env-file", e.appDir() + "/env", "--user", "www-data"}
 	args = append(args, e.mounts()...)
 	args = append(args, "--entrypoint", "sh", image, "-c", script)
@@ -136,13 +145,13 @@ func (e *Engine) migrate(ctx context.Context, image string) error {
 // startAndSwitch returns every container it created, even on error, so the caller can remove them.
 // With hold set, traffic stays on the maintenance page and the smoke check is skipped.
 func (e *Engine) startAndSwitch(ctx context.Context, image, release string, hold bool) ([]string, error) {
-	e.UI.Step("Starting release %s", release)
+	e.UI.Phase("Starting release %s", release)
 	web, err := e.startWeb(ctx, image, release)
 	created := web
 	if err != nil {
 		return created, err
 	}
-	e.UI.Step("Waiting for health checks (up to %s)", e.Cfg.Web.HealthTimeout)
+	e.UI.Phase("Waiting for health checks (up to %s)", e.Cfg.Web.HealthTimeout)
 	if err := e.waitHealthy(ctx, web); err != nil {
 		return created, err
 	}
@@ -155,10 +164,10 @@ func (e *Engine) startAndSwitch(ctx context.Context, image, release string, hold
 		return created, err
 	}
 	if hold {
-		e.UI.Step("Keeping the maintenance page. `muken maintenance off` sends traffic to the new release")
+		e.UI.Phase("Keeping the maintenance page. `muken maintenance off` sends traffic to the new release")
 		return created, nil
 	}
-	e.UI.Step("Switching traffic")
+	e.UI.Phase("Switching traffic")
 	return created, e.switchRoute(ctx, web)
 }
 
@@ -173,6 +182,7 @@ func (e *Engine) stopOld(ctx context.Context, all []Container, release string) {
 	e.UI.Step("Draining the old release for %s", e.Cfg.Web.Drain)
 	e.Sleep(e.Cfg.Drain())
 	if err := e.stopContainers(ctx, containerNames(old)); err != nil {
+		e.UI.Finish(false)
 		e.UI.Warn("could not stop the old release cleanly: %v", err)
 	}
 }

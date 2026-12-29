@@ -64,7 +64,10 @@ func (e *Engine) endMaintenance(ctx context.Context) {
 		return
 	}
 	e.UI.Step("Turning maintenance off")
-	_, _ = e.R.Run(ctx, "docker rm -f muken-maintenance >/dev/null 2>&1")
+	if _, err := e.R.Run(ctx, "docker rm -f muken-maintenance >/dev/null 2>&1"); err != nil {
+		e.UI.Finish(false)
+		e.UI.Warn("could not remove the maintenance container: %v", err)
+	}
 }
 
 func (e *Engine) maintenanceOff(ctx context.Context) error {

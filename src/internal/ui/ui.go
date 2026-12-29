@@ -51,8 +51,9 @@ type Printer struct {
 	mu   sync.Mutex
 	spin *spinner // the running step on a color terminal, nil elsewhere
 
-	raw  func() (restore func(), ok bool) // nil where questions are plain lines
-	cols int                              // a fixed width for tests, 0 asks the terminal
+	raw          func() (restore func(), ok bool) // nil where questions are plain lines
+	step, stepOf int                              // the numbered steps of a deploy
+	cols         int                              // a fixed width for tests, 0 asks the terminal
 }
 
 func New() *Printer {
@@ -103,6 +104,18 @@ func (p *Printer) Step(format string, a ...any) {
 		return
 	}
 	p.startSpinner(title)
+}
+
+// Steps starts a count: the next total calls of Phase are numbered.
+func (p *Printer) Steps(total int) { p.step, p.stepOf = 0, total }
+
+// Phase is Step with its number, such as [2/5]. Logs and CI output keep the plain title.
+func (p *Printer) Phase(format string, a ...any) {
+	title := fmt.Sprintf(format, a...)
+	if p.step++; p.step <= p.stepOf && (p.Color || p.Interactive) {
+		title = fmt.Sprintf("[%d/%d] %s", p.step, p.stepOf, title)
+	}
+	p.Step("%s", title)
 }
 
 func (p *Printer) OK(format string, a ...any) {

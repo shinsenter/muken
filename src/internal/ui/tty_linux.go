@@ -15,3 +15,6 @@ func isTerminal(f *os.File) bool {
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&settings)))
 	return errno == 0
 }
+
+// enableANSI has nothing to switch on: a Unix terminal reads escape codes.
+func enableANSI(*os.File) bool { return true }

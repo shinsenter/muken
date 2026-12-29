@@ -233,6 +233,7 @@ func dialServer(ctx context.Context, p *ui.Printer, cfg *config.Config, global c
 	if err != nil {
 		return nil, err
 	}
+	p.Finish(true)
 	if !p.Verbose {
 		return runner, nil
 	}

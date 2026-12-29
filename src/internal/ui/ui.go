@@ -50,17 +50,29 @@ type Printer struct {
 
 	mu   sync.Mutex
 	spin *spinner // the running step on a color terminal, nil elsewhere
+
+	raw  func() (restore func(), ok bool) // nil where questions are plain lines
+	cols int                              // a fixed width for tests, 0 asks the terminal
 }
 
 func New() *Printer {
-	return &Printer{
+	// An old Windows console and TERM=dumb print escape codes as text.
+	ansi := isTerminal(os.Stdout) && os.Getenv("TERM") != "dumb" && enableANSI(os.Stdout)
+	p := &Printer{
 		Out:         os.Stdout,
 		Err:         os.Stderr,
 		In:          bufio.NewReader(os.Stdin),
-		Color:       isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == "",
+		Color:       ansi && os.Getenv("NO_COLOR") == "",
 		Interactive: isTerminal(os.Stdin) && isTerminal(os.Stdout),
 	}
+	if ansi && p.Interactive {
+		p.raw = p.stdinRaw
+	}
+	return p
 }
+
+// InputIsTerminal says whether someone can type, also when the output is redirected.
+func InputIsTerminal() bool { return isTerminal(os.Stdin) }
 
 // Paint colors s with an ANSI code: 31 red, 32 green, 33 yellow, 36 cyan, 2 dim.
 // It returns s as it is when the output is not a color terminal.
@@ -98,22 +110,24 @@ func (p *Printer) OK(format string, a ...any) {
 	fmt.Fprintf(p.Out, "%s %s\n", p.Paint(Accent, p.sym("✓", "ok")), fmt.Sprintf(format, a...))
 }
 
+// Warn, Info and Debug print above a running step: only the next step, OK or Finish says
+// how that step ended, so a step that fails later never shows a success mark.
 func (p *Printer) Warn(format string, a ...any) {
-	p.endStep(true)
-	fmt.Fprintf(p.Err, "%s %s\n", p.Paint(Warning, "!"), fmt.Sprintf(format, a...))
+	p.above(func() {
+		fmt.Fprintf(p.Err, "%s %s\n", p.Paint(Warning, "!"), p.fold("  "+fmt.Sprintf(format, a...), 2)[2:])
+	})
 }
 
 func (p *Printer) Info(format string, a ...any) {
-	p.endStep(true)
-	fmt.Fprintf(p.Out, format+"\n", a...)
+	p.above(func() { fmt.Fprintln(p.Out, p.fold(fmt.Sprintf(format, a...), -1)) })
 }
 
 func (p *Printer) Fail(err error) {
 	p.endStep(false)
-	fmt.Fprintf(p.Err, "%s %s\n", p.Paint(Danger, p.sym("✗", "FAIL")), err.Error())
+	fmt.Fprintf(p.Err, "%s %s\n", p.Paint(Danger, p.sym("✗", "FAIL")), p.fold("  "+err.Error(), 2)[2:])
 	var h *HintError
 	if errors.As(err, &h) && h.Hint != "" {
-		fmt.Fprintf(p.Err, "  %s %s\n", p.Paint(Warning, p.sym("→", "hint:")), h.Hint)
+		fmt.Fprintf(p.Err, "  %s %s\n", p.Paint(Warning, p.sym("→", "hint:")), p.fold("    "+h.Hint, 4)[4:])
 	}
 }
 
@@ -122,8 +136,7 @@ func (p *Printer) Debug(format string, a ...any) {
 	if !p.Verbose {
 		return
 	}
-	p.endStep(true)
-	fmt.Fprintln(p.Err, p.Paint(Dim, fmt.Sprintf(format, a...)))
+	p.above(func() { fmt.Fprintln(p.Err, p.Paint(Dim, fmt.Sprintf(format, a...))) })
 }
 
 // Command reports a remote command: the command, its time, a short tail of
@@ -213,6 +226,43 @@ var redrawInterval = 100 * time.Millisecond
 
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
+func (p *Printer) spinnerLine(s *spinner, frame int) {
+	took := elapsed(time.Since(s.start))
+	title := s.title
+	// A line that wraps cannot be redrawn in place, so it is cut to the terminal.
+	if cols := p.columns(); cols > 0 {
+		title = truncate(title, cols-len(took)-4)
+	}
+	fmt.Fprintf(p.Out, "\r\x1b[2K%s %s %s", p.Paint(Accent, spinnerFrames[frame%len(spinnerFrames)]), title, p.Paint(Dim, took))
+}
+
+// above runs print with the spinner line cleared, then draws the spinner again.
+func (p *Printer) above(print func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.spin == nil {
+		print()
+		return
+	}
+	fmt.Fprint(p.Out, "\r\x1b[2K")
+	print()
+	p.spinnerLine(p.spin, 0)
+}
+
+// pause ends the spinner without saying how the step went, before a question takes the screen.
+func (p *Printer) pause() {
+	p.mu.Lock()
+	s := p.spin
+	p.spin = nil
+	p.mu.Unlock()
+	if s == nil {
+		return
+	}
+	close(s.stop)
+	<-s.done
+	fmt.Fprintf(p.Out, "\r\x1b[2K%s\n", p.fold(p.Paint(Dim, "·")+" "+s.title, 2))
+}
+
 func (p *Printer) startSpinner(title string) {
 	s := &spinner{title: title, start: time.Now(), stop: make(chan struct{}), done: make(chan struct{})}
 	p.mu.Lock()
@@ -221,7 +271,7 @@ func (p *Printer) startSpinner(title string) {
 	draw := func(i int) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		fmt.Fprintf(p.Out, "\r\x1b[2K%s %s %s", p.Paint(Accent, spinnerFrames[i%len(spinnerFrames)]), s.title, p.Paint(Dim, elapsed(time.Since(s.start))))
+		p.spinnerLine(s, i)
 	}
 	draw(0)
 	go func() {
@@ -255,7 +305,8 @@ func (p *Printer) endStep(ok bool) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	fmt.Fprintf(p.Out, "\r\x1b[2K%s %s %s\n", mark, s.title, p.Paint(Dim, elapsed(time.Since(s.start))))
+	line := mark + " " + s.title + " " + p.Paint(Dim, elapsed(time.Since(s.start)))
+	fmt.Fprintf(p.Out, "\r\x1b[2K%s\n", p.fold(line, 2))
 }
 
 // elapsed formats a duration for a step line: 800ms, 12s, 1m14s.

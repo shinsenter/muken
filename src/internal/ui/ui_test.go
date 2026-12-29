@@ -13,10 +13,12 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 var ansiPattern = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
@@ -253,6 +255,61 @@ func TestPromptEndsOnSignalAndEndOfInput(t *testing.T) {
 		if code := cmd.ProcessState.ExitCode(); code != 130 {
 			t.Errorf("%s: exit code %d, want 130", name, code)
 		}
+	}
+}
+
+// colorPrinter is a printer on a pretend color terminal of the given width.
+func colorPrinter(cols int) (*Printer, *bytes.Buffer) {
+	p, out, _ := newPlainPrinter()
+	p.Color, p.cols, p.Err = true, cols, out
+	return p, out
+}
+
+func TestSpinnerLineFitsTheTerminal(t *testing.T) {
+	p, out := colorPrinter(40)
+	p.spinnerLine(&spinner{title: "Pulling " + strings.Repeat("long/image", 12), start: time.Now()}, 0)
+	line := withoutCodes(strings.ReplaceAll(out.String(), "\r", ""))
+	line = strings.ReplaceAll(line, "\x1b[2K", "")
+	if utf8.RuneCountInString(line) > 39 || !strings.Contains(line, "…") {
+		t.Fatalf("%d characters: %q", utf8.RuneCountInString(line), line)
+	}
+}
+
+// Output under a running step, such as the logs of a failed health check, must not mark it done.
+func TestFailedStepNeverShowsSuccess(t *testing.T) {
+	p, out := colorPrinter(80)
+	p.Step("Waiting for health checks")
+	p.Info("Last log lines of web:")
+	p.Warn("something odd")
+	p.Finish(false)
+	p.Fail(errors.New("web stopped"))
+	got := withoutCodes(out.String())
+	if strings.Contains(got, "✓") || !strings.Contains(got, "✗ Waiting for health checks") || !strings.Contains(got, "Last log lines of web:") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestTextWrapsBetweenWords(t *testing.T) {
+	const text = "  muken server create     get a server and fill in server.host"
+	p, out := colorPrinter(40)
+	p.Info(text)
+	p.ListWidth(0, [][2]string{{"status", "Show the running release and containers"}})
+	p.Section("Common flags (put them before other arguments)")
+	words := strings.Fields(withoutCodes(out.String()))
+	for _, line := range strings.Split(withoutCodes(out.String()), "\n") {
+		if utf8.RuneCountInString(line) > 40 {
+			t.Errorf("too wide: %q", line)
+		}
+	}
+	for _, word := range []string{"server.host", "containers", "arguments)"} {
+		if !slices.Contains(words, word) {
+			t.Errorf("%q was cut in %q", word, out.String())
+		}
+	}
+	plain, buffer, _ := newPlainPrinter()
+	plain.Info(text)
+	if buffer.String() != text+"\n" {
+		t.Errorf("without a terminal nothing wraps: %q", buffer.String())
 	}
 }
 

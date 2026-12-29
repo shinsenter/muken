@@ -415,14 +415,12 @@ func secretsSet(p *ui.Printer, path string, args []string) error {
 	}
 	key, value, hasValue := strings.Cut(args[1], "=")
 	if !hasValue {
-		defer p.ExitOnSignal()()
-		input, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
-		if err != nil {
+		var err error
+		if value, err = readSecret(p, key); err != nil {
 			return err
 		}
-		value = strings.TrimRight(string(input), "\r\n")
 		if value == "" {
-			return ui.Errf("to store an empty value on purpose, run: muken secrets set "+key+"=", "no value on stdin for %q", key)
+			return ui.Errf("to store an empty value on purpose, run: muken secrets set "+key+"=", "no value for %q", key)
 		}
 	}
 	if key == "" || strings.ContainsAny(value, "\r\n") {
@@ -438,6 +436,16 @@ func secretsSet(p *ui.Printer, path string, args []string) error {
 	}
 	p.OK("Saved %s in %s", key, path)
 	return nil
+}
+
+// readSecret asks without echo on a terminal, and otherwise reads stdin to its end.
+func readSecret(p *ui.Printer, key string) (string, error) {
+	if ui.InputIsTerminal() {
+		return p.Secret("Value of " + key)
+	}
+	defer p.ExitOnSignal(nil)()
+	input, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+	return strings.TrimRight(string(input), "\r\n"), err
 }
 
 func secretsUnset(path, key string) error {
@@ -456,7 +464,7 @@ func secretsList(p *ui.Printer, path string, reveal bool) error {
 	}
 	for key, value := range entries {
 		if reveal {
-			p.Info("%s=%s", key, value)
+			fmt.Fprintf(p.Out, "%s=%s\n", key, value) // never wrapped
 		} else {
 			p.Info("%s", key)
 		}

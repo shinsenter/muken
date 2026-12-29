@@ -9,16 +9,12 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
-	"github.com/shinsenter/muken/internal/agent"
 	"github.com/shinsenter/muken/internal/ci"
 	"github.com/shinsenter/muken/internal/config"
-	"github.com/shinsenter/muken/internal/k8s"
 	"github.com/shinsenter/muken/internal/provider"
 	"github.com/shinsenter/muken/internal/remote"
 	"github.com/shinsenter/muken/internal/secrets"
@@ -68,17 +64,25 @@ func cmdServer(ctx context.Context, p *ui.Printer, args []string) error {
 	var global commonFlags
 	var flags serverFlags
 	flagSet := newFlags("server", &global)
-	providerName := flagSet.String("provider", "", "digitalocean, hetzner, vultr, aws or gcp")
+	providerName := flagSet.String("provider", "", "digitalocean or hetzner")
 	flagSet.StringVar(&flags.region, "region", "", "region or location")
 	flagSet.StringVar(&flags.size, "size", "", "plan")
 	flagSet.StringVar(&flags.name, "name", "", "server name")
 	flagSet.StringVar(&flags.pubKey, "ssh-pubkey", "", "public key file to install")
-	if err := parseFlags(flagSet, &global, p, args); err != nil {
+	if err := parseSubcommand(flagSet, &global, p, args); err != nil {
 		return err
 	}
 	subcommand := flagSet.Arg(0)
 	if subcommand == "" {
 		return ui.Errf("example: muken server create", "use create, delete, regions, sizes or key")
+	}
+	// The number of words each subcommand reads, itself included.
+	words, ok := map[string]int{"create": 1, "regions": 1, "sizes": 1, "delete": 2, "key": 2}[subcommand]
+	if !ok {
+		return ui.Errf("example: muken server create", "unknown subcommand %q", subcommand)
+	}
+	if err := maxArgs(flagSet, words); err != nil {
+		return err
 	}
 	if subcommand == "key" {
 		return serverKey(p, global, flagSet.Arg(1))
@@ -99,7 +103,7 @@ func cmdServer(ctx context.Context, p *ui.Printer, args []string) error {
 	case "create":
 		return createServer(ctx, p, global, cloud, flags)
 	}
-	return ui.Errf("", "unknown subcommand %q", subcommand)
+	return nil
 }
 
 func listChoices(ctx context.Context, p *ui.Printer, cloud provider.Provider, what string) error {
@@ -137,14 +141,6 @@ func deleteServer(ctx context.Context, p *ui.Printer, cloud provider.Provider, a
 	return nil
 }
 
-// userLine is the extra muken.yaml line for a server that has no root login.
-func userLine(user string) string {
-	if user == "" {
-		return ""
-	}
-	return "\n    user: " + user
-}
-
 func createServer(ctx context.Context, p *ui.Printer, global commonFlags, cloud provider.Provider, flags serverFlags) error {
 	key, err := publicKey(flags.pubKey)
 	if err != nil {
@@ -168,7 +164,7 @@ func createServer(ctx context.Context, p *ui.Printer, global commonFlags, cloud 
 	}
 
 	// The config file may not exist yet. Then we only print the host.
-	cfg, cfgErr := config.Load(global.config)
+	cfg, cfgErr := loadConfig(p, global.config)
 	name := flags.name
 	if name == "" {
 		defaultName := "muken"
@@ -192,13 +188,10 @@ func createServer(ctx context.Context, p *ui.Printer, global commonFlags, cloud 
 	p.OK("Server %s created at %s (id %s)", name, created.IP, created.ID)
 
 	if cfgErr != nil {
-		p.Info("\nPut this in muken.yaml:\n  server:\n    host: %s%s", created.IP, userLine(created.User))
+		p.Info("\nPut this in muken.yaml:\n  server:\n    host: %s", created.IP)
 		return nil
 	}
 	cfg.Server.Host = created.IP
-	if created.User != "" {
-		cfg.Server.User = created.User
-	}
 	if err := writeConfig(global.config, "# muken config. Reference: https://github.com/shinsenter/muken/blob/main/docs/guide.md\n", cfg); err != nil {
 		return err
 	}
@@ -255,7 +248,10 @@ func cmdDoctor(ctx context.Context, p *ui.Printer, args []string) error {
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
 		return err
 	}
-	cfg, err := config.Load(global.config)
+	if err := maxArgs(flagSet, 0); err != nil {
+		return err
+	}
+	cfg, err := loadConfig(p, global.config)
 	if err != nil {
 		return err
 	}
@@ -373,16 +369,26 @@ func cmdSecrets(_ context.Context, p *ui.Printer, args []string) error {
 	var global commonFlags
 	flagSet := newFlags("secrets", &global)
 	reveal := flagSet.Bool("reveal", false, "print values in `list`")
-	if err := parseFlags(flagSet, &global, p, args); err != nil {
+	if err := parseSubcommand(flagSet, &global, p, args); err != nil {
 		return err
 	}
 	path := secretsPath(global)
+	words := 1
+	if flagSet.Arg(0) == "set" || flagSet.Arg(0) == "unset" {
+		words = 2
+	}
+	if err := maxArgs(flagSet, words); err != nil {
+		return err
+	}
 	switch flagSet.Arg(0) {
 	case "init":
 		return secretsInit(p, path)
 	case "set":
 		return secretsSet(p, path, flagSet.Args())
 	case "unset":
+		if flagSet.NArg() < 2 {
+			return ui.Errf("example: muken secrets unset APP_KEY", "give a KEY")
+		}
 		return secretsUnset(path, flagSet.Arg(1))
 	case "list":
 		return secretsList(p, path, *reveal)
@@ -409,11 +415,15 @@ func secretsSet(p *ui.Printer, path string, args []string) error {
 	}
 	key, value, hasValue := strings.Cut(args[1], "=")
 	if !hasValue {
+		defer p.ExitOnSignal()()
 		input, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 		if err != nil {
 			return err
 		}
 		value = strings.TrimRight(string(input), "\r\n")
+		if value == "" {
+			return ui.Errf("to store an empty value on purpose, run: muken secrets set "+key+"=", "no value on stdin for %q", key)
+		}
 	}
 	if key == "" || strings.ContainsAny(value, "\r\n") {
 		return ui.Errf("keep the value on one line", "invalid key or value")
@@ -458,162 +468,16 @@ func cmdRender(_ context.Context, p *ui.Printer, args []string) error {
 	var global commonFlags
 	flagSet := newFlags("render", &global)
 	branch := flagSet.String("branch", "main", "branch that triggers a deploy (for ci)")
-	if err := parseFlags(flagSet, &global, p, args); err != nil {
+	if err := parseSubcommand(flagSet, &global, p, args); err != nil {
 		return err
 	}
-	switch flagSet.Arg(0) {
-	case "k8s":
-		cfg, err := config.Load(global.config)
-		if err != nil {
-			return err
-		}
-		fmt.Fprint(p.Out, k8s.Render(cfg))
-		return nil
-	case "ci":
-		fmt.Fprint(p.Out, ci.GitHubWorkflow(*branch, version))
-		fmt.Fprintln(p.Err, "Add the repository secrets MUKEN_SSH_KEY and (if you use secrets) MUKEN_AGE_KEY.")
-		return nil
-	}
-	return ui.Errf("example: muken render k8s > k8s.yaml", "use k8s or ci")
-}
-
-// agentBinaryPaths lists where to look for a linux muken binary, best first.
-func agentBinaryPaths(arch string) []string {
-	var paths []string
-	if v := os.Getenv("MUKEN_AGENT_BIN"); v != "" {
-		paths = append(paths, v)
-	}
-	name := "muken-linux-" + arch
-	exe, exeErr := os.Executable()
-	if exeErr == nil {
-		dir := filepath.Dir(exe)
-		paths = append(paths, filepath.Join(dir, name), filepath.Join(dir, "dist", name))
-	}
-	paths = append(paths, filepath.Join("dist", name), filepath.Join("muken", "dist", name))
-	// This binary is itself the agent when we already run on the same linux arch.
-	if exeErr == nil && runtime.GOOS == "linux" && runtime.GOARCH == arch {
-		paths = append(paths, exe)
-	}
-	return paths
-}
-
-func agentBinary(arch string) (io.ReadCloser, string, error) {
-	for _, path := range agentBinaryPaths(arch) {
-		if file, err := os.Open(path); err == nil {
-			return file, path, nil
-		}
-	}
-	return nil, "", ui.Errf("build it with: make -C muken dist   (or set MUKEN_AGENT_BIN to a linux/"+arch+" muken binary)",
-		"no linux/%s muken binary found to upload", arch)
-}
-
-// agentRunFlags only apply to `muken agent run`, which runs on the server.
-type agentRunFlags struct {
-	addr       string
-	interval   time.Duration
-	diskPath   string
-	baseDir    string
-	dockerSock string
-}
-
-func cmdAgent(ctx context.Context, p *ui.Printer, args []string) error {
-	var global commonFlags
-	var flags agentRunFlags
-	flagSet := newFlags("agent", &global)
-	flagSet.StringVar(&flags.addr, "addr", "127.0.0.1:9100", "listen address (run)")
-	flagSet.DurationVar(&flags.interval, "interval", 15*time.Second, "poll interval (run)")
-	flagSet.StringVar(&flags.diskPath, "disk-path", "/opt/muken", "path whose disk usage is watched (run)")
-	flagSet.StringVar(&flags.baseDir, "base-dir", "/opt/muken", "muken folder (run)")
-	flagSet.StringVar(&flags.dockerSock, "docker-sock", "/var/run/docker.sock", "Docker socket (run)")
-	if err := parseFlags(flagSet, &global, p, args); err != nil {
+	if err := maxArgs(flagSet, 1); err != nil {
 		return err
 	}
-	switch flagSet.Arg(0) {
-	case "run":
-		return agentRun(ctx, flags)
-	case "install":
-		return agentInstall(ctx, p, global)
-	case "token":
-		return agentToken(ctx, p, global)
-	case "open":
-		return agentOpen(ctx, p, global)
+	if flagSet.Arg(0) != "ci" {
+		return ui.Errf("example: muken render ci > .github/workflows/muken-deploy.yml", "use ci")
 	}
-	return ui.Errf("example: muken agent install", "use install, open, token or run")
-}
-
-func agentRun(ctx context.Context, flags agentRunFlags) error {
-	host, _ := os.Hostname()
-	monitor, err := agent.New(agent.Options{
-		Addr:     flags.addr,
-		Token:    os.Getenv("MUKEN_AGENT_TOKEN"),
-		Interval: flags.interval,
-		Collector: &agent.Collector{
-			Docker:   agent.NewUnixDocker(flags.dockerSock),
-			DiskPath: flags.diskPath,
-			BaseDir:  flags.baseDir,
-		},
-		Webhook: &agent.Webhook{URL: os.Getenv("MUKEN_WEBHOOK"), Host: host},
-		Logf:    func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) },
-	})
-	if err != nil {
-		return err
-	}
-	return monitor.Run(ctx)
-}
-
-func agentInstall(ctx context.Context, p *ui.Printer, global commonFlags) error {
-	sess, err := connectSession(ctx, p, global)
-	if err != nil {
-		return err
-	}
-	defer sess.Close()
-	arch, err := sess.engine.ServerArch(ctx)
-	if err != nil {
-		return err
-	}
-	bin, from, err := agentBinary(arch)
-	if err != nil {
-		return err
-	}
-	defer bin.Close()
-
-	p.Info("Using %s", from)
-	if err := sess.engine.InstallAgent(ctx, bin); err != nil {
-		return err
-	}
-	p.OK("Agent installed. View it with: muken agent open")
-	if sess.cfg.Agent.Domain != "" {
-		p.Info("Public page: https://%s (log in with any user name, the token as password; see `muken agent token`)", sess.cfg.Agent.Domain)
-	}
+	fmt.Fprint(p.Out, ci.GitHubWorkflow(*branch, version))
+	fmt.Fprintln(p.Err, "Add the repository secrets MUKEN_SSH_KEY and (if you use secrets) MUKEN_AGE_KEY.")
 	return nil
-}
-
-func agentToken(ctx context.Context, p *ui.Printer, global commonFlags) error {
-	sess, err := connectSession(ctx, p, global)
-	if err != nil {
-		return err
-	}
-	defer sess.Close()
-	token, err := sess.engine.AgentToken(ctx)
-	if err != nil {
-		return err
-	}
-	p.Info("%s", token)
-	return nil
-}
-
-func agentOpen(ctx context.Context, p *ui.Printer, global commonFlags) error {
-	cfg, err := config.Load(global.config)
-	if err != nil {
-		return err
-	}
-	port := cfg.Agent.Port
-	p.Info("Open http://localhost:%d (log in with any user name; the password is the output of `muken agent token`). Press Ctrl-C to close the tunnel.", port)
-
-	args := []string{"-N", "-L", fmt.Sprintf("%d:127.0.0.1:%d", port, port), "-p", fmt.Sprint(cfg.Server.Port)}
-	if key := cfg.SSHKeyPath(); key != "" {
-		args = append(args, "-i", key)
-	}
-	args = append(args, cfg.Server.User+"@"+cfg.Server.Host)
-	return exec.CommandContext(ctx, "ssh", args...).Run()
 }

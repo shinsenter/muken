@@ -9,7 +9,6 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -93,21 +92,6 @@ func TestRedactHidesUploadedContent(t *testing.T) {
 	}
 	if !strings.Contains(f.Calls[0], "base64 -d") || strings.Contains(f.Calls[0], "<hidden>") {
 		t.Fatal("the server must still get the real command")
-	}
-}
-
-type streamer struct{ Fake }
-
-func (s *streamer) RunStdin(context.Context, string, io.Reader) error { return nil }
-
-func TestLoggedPassesStreamsThrough(t *testing.T) {
-	calls := 0
-	log := func(string, string, error, time.Duration) { calls++ }
-	if err := (&Logged{Runner: &streamer{}, Log: log}).RunStdin(context.Background(), "cat > f", strings.NewReader("x")); err != nil || calls != 1 {
-		t.Fatalf("err=%v calls=%d", err, calls)
-	}
-	if err := (&Logged{Runner: &Fake{}, Log: log}).RunStdin(context.Background(), "cat > f", strings.NewReader("x")); err == nil {
-		t.Fatal("a runner without streaming must fail clearly")
 	}
 }
 

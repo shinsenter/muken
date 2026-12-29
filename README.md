@@ -7,7 +7,7 @@ muken is one program. You describe your app in a short file. muken prepares the 
 It was made for the [shinsenter/php](https://github.com/shinsenter/php) images, and it works with any app that runs in Docker and answers an HTTP health check. muken does not build your image: you build and push it, and the server pulls it.
 
 > [!WARNING]
-> Version 0.1, in development. The code has unit tests that run without a server, and it was run by hand on one real DigitalOcean server. Certificates, the Hetzner, Vultr, AWS, Google Cloud and Cloudflare APIs and several other parts were not tested on a real setup, so try it on a test machine first. The guide lists what is tested and what is not.
+> Version 0.1, in development. The code has unit tests that run without a server, and it was run by hand on one real DigitalOcean server. Certificates, the Hetzner and Cloudflare APIs and several other parts were not tested on a real setup, so try it on a test machine first. The guide lists what is tested and what is not.
 
 Guide: [docs/guide.md](docs/guide.md). Site: https://shinsenter.github.io/muken/. For maintainers: [docs/development.md](docs/development.md).
 
@@ -49,7 +49,7 @@ flowchart LR
     end
 ```
 
-- One binary on your machine, with SSH built in. You do not need Docker, Ansible or Python locally. A few commands (`ssh`, `exec`, `logs -f`, `agent open`) call the `ssh` program of your machine.
+- One binary on your machine, with SSH built in. You do not need Docker, Ansible or Python locally. A few commands (`ssh`, `exec`, `logs -f`) call the `ssh` program of your machine.
 - On the server, only Debian or Ubuntu with SSH. muken prepares the rest.
 - The proxy is Traefik. muken writes one small route file per app, and swapping that file moves the traffic.
 - The old version stays stopped on the server, so `rollback` has nothing to pull or build.
@@ -62,15 +62,13 @@ flowchart LR
 - A maintenance page (`maintenance on`) that can be your own HTML file, and a choice to keep it through a deploy or a rollback.
 - Migrations that run before the switch, workers (queues, schedulers), and a database or Redis on the same server.
 - Secrets that stay encrypted in your repository.
-- Servers at DigitalOcean, Hetzner, Vultr, AWS and Google Cloud, DNS and certificates through Cloudflare.
-- A small monitoring sidecar: a status page, metrics for Prometheus and alerts to Slack or Discord.
-- Kubernetes manifests from the same config, if you outgrow one server.
+- Servers at DigitalOcean and Hetzner, DNS and certificates through Cloudflare.
 - Presets for every image and app of the shinsenter/php project (WordPress, Laravel, Symfony, Drupal, Nextcloud and more).
 
 ## Install
 
 - The binary: download the file for your system from the [Releases page](https://github.com/shinsenter/muken/releases), check its checksum and put it on your `PATH`.
-- The Docker image, if you would rather not install anything: `docker run --rm ghcr.io/shinsenter/muken:cli help`. The `latest` image also runs a [web UI](docs/guide.md#web-ui).
+- The Docker image, if you would rather not install anything: `docker run --rm ghcr.io/shinsenter/muken help`.
 
 Release files are signed, and each release is scanned for known vulnerabilities before it is published. The guide shows how to check the signature: [Install](docs/guide.md#install).
 

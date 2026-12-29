@@ -60,7 +60,7 @@ type initFlags struct {
 	preset, app, domains, email, host string
 	php, image, dbs, workers          string
 	sshKey                            string
-	cloudflare, agent, force, list    bool
+	cloudflare, force, list           bool
 }
 
 func cmdInit(_ context.Context, p *ui.Printer, args []string) error {
@@ -78,10 +78,12 @@ func cmdInit(_ context.Context, p *ui.Printer, args []string) error {
 	flagSet.StringVar(&flags.workers, "workers", "", "background workers from the preset, e.g. queue,scheduler")
 	flagSet.StringVar(&flags.sshKey, "ssh-key", "", "private key file for the server (see `muken server key`)")
 	flagSet.BoolVar(&flags.cloudflare, "cloudflare", false, "use Cloudflare for DNS and TLS")
-	flagSet.BoolVar(&flags.agent, "agent", false, "enable the monitoring sidecar")
 	flagSet.BoolVar(&flags.force, "force", false, "overwrite an existing file")
 	flagSet.BoolVar(&flags.list, "list", false, "list the images and apps muken knows, then stop")
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
+		return err
+	}
+	if err := maxArgs(flagSet, 0); err != nil {
 		return err
 	}
 	if flags.list {
@@ -107,11 +109,10 @@ func cmdInit(_ context.Context, p *ui.Printer, args []string) error {
 	if err := addWorkers(p, cfg, preset, flags.workers); err != nil {
 		return err
 	}
-	cfg.Server.SSHKey = relativeKey(flags.sshKey, global.config)
-	cfg.Agent.Enabled = flags.agent
-	if !flags.agent && p.Interactive {
-		cfg.Agent.Enabled = p.Confirm("Install the monitoring page and alerts (muken agent)?", false)
+	if strings.ContainsAny(cfg.Server.Host, " \t\r\n") {
+		return ui.Errf("pass one IP address or host name to --host", "%q is not a server address", cfg.Server.Host)
 	}
+	cfg.Server.SSHKey = relativeKey(flags.sshKey, global.config)
 
 	header := "# muken config. Reference: https://github.com/shinsenter/muken/blob/main/docs/guide.md\n# Secrets do not belong here: use `muken secrets set KEY`.\n"
 	if err := writeConfig(global.config, header, cfg); err != nil {

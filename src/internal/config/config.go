@@ -37,7 +37,8 @@ type Config struct {
 	Workers     []Worker    `yaml:"workers,omitempty"`
 	Accessories []Accessory `yaml:"accessories,omitempty"`
 	Cloudflare  Cloudflare  `yaml:"cloudflare,omitempty"`
-	Agent       Agent       `yaml:"agent,omitempty"`
+	// Agent is the block of the removed monitoring sidecar. A file that has it still loads.
+	Agent       any         `yaml:"agent,omitempty"`
 	Maintenance Maintenance `yaml:"maintenance,omitempty"`
 }
 
@@ -88,13 +89,6 @@ type Cloudflare struct {
 
 type Maintenance struct {
 	Page string `yaml:"page,omitempty"` // an HTML file, relative to muken.yaml
-}
-
-type Agent struct {
-	Enabled bool   `yaml:"enabled,omitempty"`
-	Port    int    `yaml:"port,omitempty"`
-	Domain  string `yaml:"domain,omitempty"`
-	Webhook string `yaml:"webhook,omitempty"`
 }
 
 var (
@@ -175,9 +169,6 @@ func (c *Config) ApplyDefaults() {
 	}
 	if c.Keep == 0 {
 		c.Keep = 2
-	}
-	if c.Agent.Port == 0 {
-		c.Agent.Port = 9100
 	}
 	c.applyServerDefaults()
 	c.applyWebDefaults()
@@ -261,7 +252,7 @@ func (c *Config) Validate() error {
 	problems = append(problems, c.checkWeb()...)
 	problems = append(problems, c.checkWebFields()...)
 	problems = append(problems, c.checkWorkersAndAccessories()...)
-	problems = append(problems, c.checkCloudflareAndAgent()...)
+	problems = append(problems, c.checkCloudflare()...)
 	if len(problems) == 0 {
 		return nil
 	}
@@ -309,7 +300,7 @@ func (c *Config) checkWeb() []string {
 	if c.Web.Replicas < 1 || c.Web.Replicas > 20 {
 		problems = append(problems, "web.replicas: use 1 to 20")
 	}
-	for _, port := range []int{c.Web.Port, c.Web.HealthPort, c.Server.Port, c.Agent.Port} {
+	for _, port := range []int{c.Web.Port, c.Web.HealthPort, c.Server.Port} {
 		if port < 1 || port > 65535 {
 			problems = append(problems, fmt.Sprintf("port %d is out of range", port))
 		}
@@ -381,7 +372,7 @@ func (c *Config) checkWorkersAndAccessories() []string {
 	return problems
 }
 
-func (c *Config) checkCloudflareAndAgent() []string {
+func (c *Config) checkCloudflare() []string {
 	var problems []string
 	if c.Cloudflare.Enabled {
 		switch c.Cloudflare.SSLMode {
@@ -390,10 +381,15 @@ func (c *Config) checkCloudflareAndAgent() []string {
 			problems = append(problems, "cloudflare.ssl_mode: use off, flexible, full or strict")
 		}
 	}
-	if c.Agent.Domain != "" && !hostRe.MatchString(c.Agent.Domain) {
-		problems = append(problems, fmt.Sprintf("agent.domain: %q is not a valid host name", c.Agent.Domain))
-	}
 	return problems
+}
+
+// Warnings lists the keys that muken still accepts but no longer uses.
+func (c *Config) Warnings() []string {
+	if c.Agent == nil {
+		return nil
+	}
+	return []string{"agent: the monitoring sidecar was removed, so this block does nothing. Delete it from muken.yaml"}
 }
 
 func (c *Config) Marshal() ([]byte, error) {

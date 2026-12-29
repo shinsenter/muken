@@ -18,7 +18,7 @@ go vet ./...                           # the checks the compiler does not do
 gofmt -l .                             # lists files that are not formatted. gofmt -w . fixes them
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # known vulnerabilities in the code and the dependencies
 go run ./cmd/muken help                # run it without building
-make dist                              # (from the root) binaries for linux and macOS in dist/
+make dist                              # (from the root) binaries for Linux, macOS and Windows in dist/
 ```
 
 The tests never touch a real server, Docker or the network.
@@ -32,17 +32,14 @@ The tests never touch a real server, Docker or the network.
 | `src/internal/catalog/` | The images and apps muken knows (WordPress, Laravel, ...) with their defaults | A config file with a lookup function |
 | `src/internal/deploy/` | The part that matters: `Provision`, `Plan`, `Deploy`, `Rollback`, `Maintenance` | The service class |
 | `src/internal/remote/` | Runs a command on the server over SSH. Also a fake one for tests | An interface with two implementations |
-| `src/internal/provider/` | Creates servers at DigitalOcean, Hetzner, Vultr, AWS and Google Cloud | An API client per vendor |
+| `src/internal/provider/` | Creates servers at DigitalOcean and Hetzner | An API client per vendor |
 | `src/internal/cloudflare/` | DNS records, SSL mode, cache purge | An API client |
 | `src/internal/secrets/` | Keeps secrets encrypted in the repository (age) | A small vault |
 | `src/internal/project/` | The `.muken` folder next to `muken.yaml` that holds the keys, with its own `.gitignore` | A small helper |
-| `src/internal/agent/` | The monitoring sidecar: reads Docker, shows a page, sends alerts | A separate small app |
-| `src/internal/k8s/`, `src/internal/ci/` | Print Kubernetes manifests and a GitHub Actions file | Template renderers |
-| `src/internal/api/` | The JSON API of `muken serve`: read endpoints, change jobs, read-only file access. It knows no muken logic: a `Backend` runs the commands | A thin HTTP layer over a service class |
-| `web/` | The web UI: Laravel, Livewire and Tailwind files that go over a new Laravel project when the image is built | The `app/` of the PHP side |
-| `src/internal/ui/` | Prints progress, sections and rows, framed prompts with arrow keys, formats errors with a hint. The colors are in `theme.go` | A console helper |
+| `src/internal/ci/` | Prints a GitHub Actions file | A template renderer |
+| `src/internal/ui/` | Prints progress, sections and rows, line questions and numbered lists, formats errors with a hint. The colors are in `theme.go` | A console helper |
 | `src/legal/` and the root texts | The license, notice, name policy and third-party licenses, compiled into the binary (`muken version --license`) | `resources/` files read at start |
-| `src/Dockerfile` | The Docker images: `cli` and `web` (`docker build -f src/Dockerfile --target web .`). `--target web-test` runs the PHP tests | The Dockerfile of a PHP app |
+| `src/Dockerfile` | The Docker image: `docker build -f src/Dockerfile .` | The Dockerfile of a PHP app |
 | `.github/workflows/` | `ci` (test and scan), `release` (binaries), `image` (Docker image), `cleanup` (deletes old workflow runs every week) | The pipeline files |
 | `openspec/` | The specs of each capability, the changes in progress and the roadmap to 1.0. `AGENTS.md` points here | A requirements folder next to the code |
 | `src/scripts/` | `third-party-notices.sh` collects the licenses of the dependencies. `sync-upstream.sh` updates the shinsenter/php submodule at session start | A build helper |
@@ -131,7 +128,7 @@ When you add or update a dependency, run `src/scripts/third-party-notices.sh` an
 
 - Tell the user what to do next. A user-facing error comes from `ui.Errf(hint, ...)`, with the fix in the hint. Tests and docs quote these messages, so change them on purpose.
 - Anything that changes the server goes through `remote.Runner`, so a test can watch it.
-- A new dependency needs a reason. Today there are four: SSH (`x/crypto`), YAML, age and `x/term` (raw keyboard mode and terminal width for the prompts).
+- A new dependency needs a reason. Today there are three: SSH (`x/crypto`), YAML and age.
 - A command that can interrupt a running app warns before it acts, in its output and in the guide section "When an interruption is possible".
 - Keep tests offline.
 - Every Go file starts with the two-line header (`Copyright 2026 Mai Nhut Tan` and the SPDX line `Apache-2.0`).

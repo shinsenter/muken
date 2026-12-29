@@ -278,17 +278,6 @@ func (s *SSH) Run(ctx context.Context, cmd string) (string, error) {
 
 func (s *SSH) Close() error { return s.client.Close() }
 
-// Streamer is a Runner that can also send a large file through stdin.
-type Streamer interface {
-	RunStdin(ctx context.Context, cmd string, in io.Reader) error
-}
-
-// RunStdin runs cmd and feeds it from in. It is used for the agent binary.
-func (s *SSH) RunStdin(ctx context.Context, cmd string, in io.Reader) error {
-	_, err := s.exec(ctx, cmd, in)
-	return err
-}
-
 // exec runs cmd in a new session. It stops waiting when ctx ends.
 func (s *SSH) exec(ctx context.Context, cmd string, stdin io.Reader) (string, error) {
 	sess, err := s.client.NewSession()
@@ -335,15 +324,4 @@ func (l *Logged) Run(ctx context.Context, cmd string) (string, error) {
 	out, err := l.Runner.Run(ctx, cmd)
 	l.Log(cmd, out, err, time.Since(start))
 	return out, err
-}
-
-func (l *Logged) RunStdin(ctx context.Context, cmd string, in io.Reader) error {
-	streamer, ok := l.Runner.(Streamer)
-	if !ok {
-		return errors.New("this connection cannot stream a file")
-	}
-	start := time.Now()
-	err := streamer.RunStdin(ctx, cmd, in)
-	l.Log(cmd+" < (stream)", "", err, time.Since(start))
-	return err
 }

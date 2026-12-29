@@ -24,9 +24,7 @@ It was made for the images of [shinsenter/php](https://github.com/shinsenter/php
 - [Commands](#commands)
 - [muken.yaml](#mukenyaml)
 - [Common cases](#common-cases)
-- [Monitoring](#monitoring)
 - [Cloudflare](#cloudflare)
-- [Kubernetes](#kubernetes)
 - [What is tested and what is not](#what-is-tested-and-what-is-not)
 - [Verbose output](#verbose-output)
 - [Troubleshooting](#troubleshooting)
@@ -37,7 +35,7 @@ It was made for the images of [shinsenter/php](https://github.com/shinsenter/php
 
 | You need | Details |
 |---|---|
-| A server | Debian or Ubuntu, reachable over SSH as `root` or as a user with passwordless sudo. Ports 80 and 443 open. muken can create one at DigitalOcean, Hetzner, Vultr, AWS or Google Cloud |
+| A server | Debian or Ubuntu, reachable over SSH as `root` or as a user with passwordless sudo. Ports 80 and 443 open. muken can create one at DigitalOcean or Hetzner |
 | A domain | An A record that points to the server. With Cloudflare, muken sets it for you |
 | An image | Your app, built `FROM` a shinsenter image and pushed to a registry that the server can pull from. **muken never builds images** |
 | Your machine | The `muken` binary, or the muken Docker image. You do not need Docker, Ansible or Python locally |
@@ -95,20 +93,19 @@ muken is one static file with SSH built in.
 
 Use the image if you would rather not install anything. It has muken and an SSH client, for amd64 and arm64. It has no Docker CLI, because muken runs every docker command on the server over SSH.
 
-| Tag | Base | Use it for |
-|---|---|---|
-| `0.1.0-cli`, `0.1-cli`, `cli` | the official `alpine` image, newest at build time | muken only. Starts at once. No Docker CLI |
-| `0.1.0`, `0.1`, `latest` | the alpine variant of `shinsenter/laravel` | muken and the [web UI](#web-ui). SSH is on |
+| Tag | Base |
+|---|---|
+| `0.1.0`, `0.1`, `latest` | the official `alpine` image, newest at build time |
 
 ```shell
 docker run --rm -it \
     -v "$PWD":/work \
     -v ~/.ssh:/root/.ssh \
     -e CLOUDFLARE_API_TOKEN \
-    ghcr.io/shinsenter/muken:cli deploy
+    ghcr.io/shinsenter/muken deploy
 ```
 
-The `cli` image has `muken` as its entry point, so what you write after the image name is the muken command. The `latest` image starts the web UI instead: see [Web UI](#web-ui).
+The image has `muken` as its entry point, so what you write after the image name is the muken command.
 
 In each `-v A:B`, `A` is a path on your machine and `B` is where it appears inside the container. What the example gives the container:
 
@@ -160,7 +157,7 @@ Then set `ssh_key: .muken/.ssh/id_ed25519` under `server:` and mount only that f
 docker run --rm -it \
     -v "$PWD":/work \
     -v "$PWD/.muken/.ssh":/root/.ssh \
-    ghcr.io/shinsenter/muken:cli deploy
+    ghcr.io/shinsenter/muken deploy
 ```
 
 Good to know:
@@ -183,7 +180,7 @@ Example for GitHub Actions, with the key in the secret `DEPLOY_KEY` and one `kno
 mkdir -m 700 ssh
 printf '%s\n' "$DEPLOY_KEY" > ssh/id_ed25519 && chmod 600 ssh/id_ed25519
 printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ssh/known_hosts
-docker run --rm -v "$PWD":/work -v "$PWD/ssh":/root/.ssh ghcr.io/shinsenter/muken:cli deploy
+docker run --rm -v "$PWD":/work -v "$PWD/ssh":/root/.ssh ghcr.io/shinsenter/muken deploy
 ```
 
 ### Check the download
@@ -208,7 +205,10 @@ cosign verify ghcr.io/shinsenter/muken:0.1.0 \
 
 ### Build from source
 
-You need Go 1.26 or newer. `make dist` writes `muken-{linux,darwin}-{amd64,arm64}` to `dist/`.
+You need Go 1.26 or newer. `make dist` writes a binary per platform to `dist/`: Linux (amd64, arm64, 32-bit arm), macOS and Windows (amd64, arm64).
+
+> [!NOTE]
+> The Windows and 32-bit arm builds are only compiled, never run. On Windows muken does not use the OpenSSH agent, so the key must have no passphrase, and `muken ssh`, `exec` and `logs -f` need the `ssh` program. Use Windows Terminal: an old console may show color codes as text.
 
 ## Quick start
 
@@ -228,7 +228,7 @@ muken asks:
 - which database, or none
 - whether you want Redis or background workers
 
-Answer with the arrow keys and Enter. It writes `muken.yaml`. Nothing else changes.
+Type each answer and press Enter. An empty line takes the value in brackets. A list is numbered: type the number, or numbers such as `1,3` where you can pick several. Ctrl+C or Ctrl+D cancels. It writes `muken.yaml`. Nothing else changes.
 
 > [!TIP]
 > `muken init` asks for the Docker image. Press Enter to take the stock shinsenter image and try muken first. For your own app, build an image `FROM` a shinsenter image, push it to a registry, and give its name. muken only pulls it on the server.
@@ -252,9 +252,7 @@ If you have a server, put its IP in `server.host` and make sure `ssh root@<ip>` 
 If not, muken can create one:
 
 ```shell
-export DIGITALOCEAN_TOKEN=...        # or HCLOUD_TOKEN for Hetzner, VULTR_API_KEY for Vultr
-# AWS: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION (default us-east-1)
-# Google Cloud: GOOGLE_APPLICATION_CREDENTIALS (service account key file) and GOOGLE_CLOUD_PROJECT
+export DIGITALOCEAN_TOKEN=...        # or HCLOUD_TOKEN for Hetzner
 muken server create
 ```
 
@@ -272,10 +270,6 @@ If one is missing, the error names it, for example `You are missing the required
 
 > [!TIP]
 > Give the token a short expiry and delete it when you are done.
-
-At AWS, muken creates an EC2 instance with the newest Ubuntu 24.04 image from Canonical in the default VPC of the region. It imports your SSH key, and creates a security group named `muken` that opens ports 22, 80 and 443. The IAM user needs EC2 permissions (`AmazonEC2FullAccess` is enough). Only long-lived access keys work, not session tokens. Ubuntu on AWS has no root login, so muken writes `server.user: ubuntu` to `muken.yaml`. The plans are a fixed list of `t3` types, with no price. The server id looks like `us-east-1/i-0123456789abcdef0`, and `server delete` needs it whole.
-
-At Google Cloud, muken creates a Compute Engine instance with the newest Ubuntu 24.04 image in the `default` network. The service account key is a JSON file, and the account needs the `Compute Instance Admin (v1)` and `Compute Security Admin` roles. The Compute Engine API must be enabled. `GOOGLE_CLOUD_PROJECT` is optional when the key file holds `project_id`. The "region" you pick is a zone, such as `asia-southeast1-b`. muken creates a firewall rule `muken-allow` that opens ports 22, 80 and 443 for instances with the tag `muken`, and writes `server.user: ubuntu` to `muken.yaml`. The plans are a fixed list of `e2` types, with no price. The server id looks like `asia-southeast1-b/blog`.
 
 `muken server create`:
 
@@ -374,18 +368,18 @@ A deploy has no gap. Some other commands and some servers can interrupt the app,
 ## Commands
 
 > [!IMPORTANT]
-> Put flags before other arguments: `muken logs -f web`, not `muken logs web -f`.
+> Put flags before other arguments: `muken logs -f web`, not `muken logs web -f`. `server`, `secrets`, `render` and `dns` also take flags after their subcommand, as in `muken secrets list --reveal`.
 
 Every command takes `-c <file>` (default `muken.yaml`), `--yes`, `--accept-new` and `-v` (`--verbose`).
 
 | Command | What it does |
 |---|---|
 | `init` | Create `muken.yaml` by answering questions. `--list` shows the images and apps |
-| `server create\|delete\|regions\|sizes\|key` | Create or remove a server (`--provider digitalocean\|hetzner\|vultr\|aws\|gcp`). `key [name]` creates an SSH key in `.muken/.ssh` next to `muken.yaml` |
+| `server create\|delete\|regions\|sizes\|key` | Create or remove a server (`--provider digitalocean\|hetzner`). `key [name]` creates an SSH key in `.muken/.ssh` next to `muken.yaml` |
 | `up` | First time on a server: prepare it, set DNS (Cloudflare), deploy |
 | `doctor` | Check config, secrets, SSH, Docker, proxy, disk, DNS. Missing Docker or proxy on a new server is a warning |
 | `deploy` | Deploy with no downtime. `--image <ref>`, `--skip-pull`, `--no-migrate`. `--plan` shows what would change and changes nothing. `--keep-maintenance` keeps the maintenance page after the deploy |
-| `rollback` | Go back to the previous release. `--keep-maintenance` keeps the maintenance page |
+| `rollback` | Go back to the previous release. Needs `--yes` without a terminal. `--keep-maintenance` keeps the maintenance page |
 | `scale web=3 queue=2` | Change replica counts and redeploy. Saves them in `muken.yaml` |
 | `maintenance on\|off` | Show your 503 page (`maintenance.page`), or put the app back |
 | `status` | Release, image, proxy, maintenance, containers |
@@ -395,8 +389,7 @@ Every command takes `-c <file>` (default `muken.yaml`), `--yes`, `--accept-new` 
 | `unlock` | Remove a stale deploy lock |
 | `secrets init\|set\|unset\|list` | Encrypted secrets in the repository |
 | `dns sync\|purge` | Cloudflare records and cache |
-| `agent install\|open\|token` | Monitoring sidecar |
-| `render k8s\|ci` | Print Kubernetes manifests, or a GitHub Actions workflow (`--branch`) |
+| `render ci` | Print a GitHub Actions workflow (`--branch`) |
 | `version` | Print the version. `--license` shows the license, the notices and the name policy. `--third-party` lists the software inside muken |
 
 
@@ -450,12 +443,6 @@ cloudflare:
   proxied: true
   ssl_mode: strict                 # off | flexible | full | strict
   purge_on_deploy: true
-
-agent:
-  enabled: true
-  port: 9100
-  domain: status.example.com       # optional public page, protected by the token
-  webhook: ${env:SLACK_WEBHOOK}    # alerts go here
 
 maintenance:
   page: maintenance.html           # optional, your page for `muken maintenance on`
@@ -569,6 +556,8 @@ muken rollback
 
 It starts the previous containers, checks their health, switches traffic and stops the broken release. If you already pruned them, muken tells you the `muken deploy --image <old image>` command to run.
 
+muken asks before it goes back. Without a terminal (CI, cron, a pipe) it fails unless you pass `--yes`: `muken rollback --yes`.
+
 > [!WARNING]
 > `rollback` does not undo migrations. If the new release changed the database in a way the old code cannot read, the old release fails after the rollback.
 
@@ -641,44 +630,6 @@ docker login ghcr.io      # use your registry here
 ```
 
 
-## Monitoring
-
-`muken agent` is a small sidecar in the spirit of an application monitor, sized to what one server needs: a status page, metrics, alerts. It runs as its own container, so your PHP image gets nothing extra.
-
-```shell
-muken agent install           # uploads the linux build of muken (see Troubleshooting if it is not found)
-muken agent open              # opens an SSH tunnel to http://localhost:9100
-```
-
-It shows:
-
-- Every container: state, health check result, CPU, memory, restarts.
-- Host load, free memory, disk use.
-- Recent deploys and error lines from the logs (`error`, `fatal`, `exception`, `panic`).
-
-It sends an alert to `agent.webhook` (Slack and Discord incoming webhooks both work) when:
-
-- a live container stops
-- a live container fails its health check for two polls in a row (30 s)
-- a container passes 90% of its memory limit
-- a container restarts
-- the disk is 90% full
-
-It sends a second message when the problem is gone. Old releases kept for rollback are stopped on purpose and never alert.
-
-Prometheus can scrape `/metrics` (`muken_container_up`, `muken_container_ready`, `muken_container_cpu_percent`, `muken_container_memory_bytes`, `muken_container_restarts`, `muken_host_*`).
-
-| Access | How |
-|---|---|
-| Default | The page listens only on `127.0.0.1` of the server. Reach it with `muken agent open` |
-| Public | Set `agent.domain` |
-
-Both ways need the token. Log in with any user name and the output of `muken agent token` as the password.
-
-> [!WARNING]
-> The agent reads the Docker socket to see the containers. It only sends read requests, but access to that socket is powerful. Do not publish the page without the token, and keep the token private.
-
-
 ## Cloudflare
 
 Set `cloudflare.enabled: true` (`muken init` asks) and export a token:
@@ -699,56 +650,6 @@ Create the token in the Cloudflare dashboard with these permissions on your zone
 > `dns sync` sets the SSL mode of the whole zone, not only of this app. `strict` needs a valid certificate on the server. If a domain in the same zone has none, its visitors get a Cloudflare 52x error, for example 525 or 526. Use `ssl_mode` to pick the mode that fits.
 
 
-## Kubernetes
-
-```shell
-muken render k8s > k8s.yaml
-kubectl create secret generic shop-env --from-literal=APP_KEY=...
-kubectl apply -f k8s.yaml
-```
-
-It prints:
-
-- a Deployment per web and worker, with a rolling update that leaves no pod unavailable, readiness and liveness probes on the health port, a `preStop` pause and a termination grace period
-- a Service
-- an Ingress
-
-It is a starting point built from the same `muken.yaml`. It does not deploy, create volumes or install an ingress controller.
-
-Cloud Run and other platforms are not supported yet.
-
-
-## Web UI
-
-The `latest` image runs a site next to the CLI, so you can see the status, deploy, roll back, scale, switch maintenance, run `doctor` and read logs from a browser. The site has no login.
-
-> [!WARNING]
-> Anyone who can open the page can deploy to your server and read its logs. Do not publish the port to the internet. Bind it to your own machine, or put it behind a VPN or a proxy that asks for a login.
-
-```shell
-docker run -d --name muken \
-    -p 127.0.0.1:8080:80 \
-    -v "$PWD":/work \
-    -e APP_UID="$(id -u)" -e APP_GID="$(id -g)" \
-    -e SSHD_AUTHORIZED_KEYS="$(cat ~/.ssh/id_ed25519.pub)" \
-    ghcr.io/shinsenter/muken
-```
-
-Open http://127.0.0.1:8080. What the example does:
-
-- `-v "$PWD":/work` is the working folder of muken: `muken.yaml`, `.muken/` and the files next to them. The web reads them. It writes `muken.yaml` in one case only: the setup form, when the file is missing, and it never overwrites it.
-- `APP_UID` and `APP_GID` make the app run as you, so it can read the keys in `.muken/`. Without them the files may be unreadable.
-- `SSHD_AUTHORIZED_KEYS` is for SSH into the container, which is on by default. With no key set, sshd runs and nobody can log in. Do not publish port 22 unless you need it.
-- Run the CLI in the same container: `docker exec -w /work muken muken status`.
-
-With no `muken.yaml` in the folder, the first visit goes to a setup form. It asks what you deploy (a preset), the app name, the server IP, domains and so on, and it does what `muken init` does. It can also make an SSH key and shows the public key to add to your server. The private key stays in `.muken/.ssh` and the page never shows it. `muken.yaml` keeps the key as a path inside the folder (`.muken/.ssh/id_ed25519`), so the same file works in Docker and on your machine. The same flag exists on the command line: `muken init --ssh-key <file>`. A relative `server.ssh_key` is always relative to the folder of `muken.yaml`.
-
-The app is inside the image in `/source`, and the image copies it to `/var/www/html` at the first start. It needs no network to start. The footer of each page shows the muken version and the copyright.
-
-The page keeps a history of what you did in `.muken/history.sqlite`. It is the only thing the site stores. Delete the file and the next page load makes a new, empty one. A problem with that file never stops a deploy.
-
-The site talks to `muken serve`, a JSON API on `127.0.0.1:7600` inside the container. It has no login, so `muken serve` refuses an address that is not loopback.
-
 ## What is tested and what is not
 
 Tested by `go test ./...` (Go unit tests, no network and no Docker):
@@ -756,8 +657,7 @@ Tested by `go test ./...` (Go unit tests, no network and no Docker):
 - Config rules, defaults and error messages.
 - The deploy, rollback, maintenance and server setup command sequences against a fake server: order of steps, cleanup after a failed health check, migration or smoke check, lock handling, pruning.
 - Cloudflare and provider clients against local test servers.
-- Secrets encryption, the agent (collector, alerts, metrics, login), the Kubernetes output.
-- The API of `muken serve` (jobs, one change at a time, file access limits, hidden secrets), against a fake backend.
+- Secrets encryption and the questions of `muken init`.
 
 Run by hand on a real server on 2026-11-16 (a DigitalOcean droplet, Ubuntu 24.04, `sgp1`, 1 vCPU and 2 GB), with a binary built from branch `0.1` before the fixes of the same day:
 
@@ -772,12 +672,11 @@ Run by hand on a real server on 2026-11-16 (a DigitalOcean droplet, Ubuntu 24.04
 
 Not tested:
 
-- The web UI against a real server. On 2026-11-20 the `web` image was built and run in Docker on a Mac with an empty working folder: the pages open and show the missing-config message, the history file is recreated after a delete, SSH key login works, and the 11 PHP tests pass. A deploy, rollback or status from the web, the arm64 image and the image scan have not run.
 
 - Letsencrypt and Cloudflare certificates, and a domain name. The test used an IP address and no TLS.
-- The Hetzner, Vultr, AWS, Google Cloud and Cloudflare APIs. The clients follow their public documentation and pass against mocks only.
+- The Hetzner and Cloudflare APIs. The clients follow their public documentation and pass against mocks only.
+- The Windows and 32-bit arm binaries: compiled, never run.
 - Workers and migrations replace the image entrypoint with `sh -c <command>` and run as `www-data`, so the s6 start-up hooks of the image do not run for them. Check your commands once with `muken exec`.
-- `muken agent install` on a real server, and the public status page behind Traefik.
 - The fixes made after that run (skipping the base setup on a second `up`, the spinner and summary output, `exec` without a terminal) are covered by unit tests only.
 - A migration that the old version cannot work with, and several replicas.
 - Known gaps from the run: the app returned HTTP 500 until its migrations ran while muken reported "live", and about 2 seconds of HTTP 502 followed `maintenance off`.
@@ -815,7 +714,7 @@ Use it when a step fails and the short message is not enough. The spinner is rep
 | `another deploy ... is running` | Wait, or `muken unlock` if a deploy crashed |
 | No certificate yet | `muken doctor`: the domain must point to the server first. Port 80 and 443 must be open |
 | `muken.yaml has N problem(s)` | Fix each line. The message says how |
-| `no linux/amd64 muken binary found` | Download `muken-linux-amd64` from the Releases page into the folder of your `muken` binary (or set `MUKEN_AGENT_BIN`), or run `make dist` |
+| `agent: the monitoring sidecar was removed` | Delete the `agent:` block. If an older muken started the sidecar, remove it on the server: `docker rm -f muken-agent && rm -f /opt/muken/traefik/dynamic/muken-agent.yml /opt/muken/agent.token /opt/muken/agent.env /opt/muken/bin/muken` |
 | Disk is full | `muken ssh`, then `docker system prune -af`. Old images are not removed by a deploy |
 
 

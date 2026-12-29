@@ -5,103 +5,11 @@ package deploy
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"strings"
 
 	"github.com/shinsenter/muken/internal/remote"
 	"github.com/shinsenter/muken/internal/ui"
 )
-
-func (e *Engine) ServerArch(ctx context.Context) (string, error) {
-	out, err := e.R.Run(ctx, "uname -m")
-	if err != nil {
-		return "", err
-	}
-	switch strings.TrimSpace(out) {
-	case "x86_64", "amd64":
-		return "amd64", nil
-	case "aarch64", "arm64":
-		return "arm64", nil
-	}
-	return "", ui.Errf("", "unsupported server architecture %q", strings.TrimSpace(out))
-}
-
-// InstallAgent copies muken to the server and runs it as the sidecar.
-// The container has no app label, so deploys never touch it.
-func (e *Engine) InstallAgent(ctx context.Context, binary io.Reader) error {
-	streamer, ok := e.R.(remote.Streamer)
-	if !ok {
-		return ui.Errf("", "this connection cannot upload files")
-	}
-	e.UI.Step("Uploading the agent binary")
-	if err := e.uploadAgentBinary(ctx, streamer, binary); err != nil {
-		return err
-	}
-	e.UI.Step("Creating the agent token")
-	if err := e.writeAgentEnv(ctx); err != nil {
-		return err
-	}
-	e.UI.Step("Starting the agent")
-	if err := e.startAgent(ctx); err != nil {
-		return err
-	}
-	return e.writeAgentRoute(ctx)
-}
-
-const agentBinary = Base + "/bin/muken"
-
-func (e *Engine) uploadAgentBinary(ctx context.Context, s remote.Streamer, binary io.Reader) error {
-	bin := quote(agentBinary)
-	cmd := fmt.Sprintf("mkdir -p %s && cat > %s.tmp && chmod 755 %s.tmp && mv -f %s.tmp %s", quote(Base+"/bin"), bin, bin, bin, bin)
-	if err := s.RunStdin(ctx, cmd, binary); err != nil {
-		return ui.Wrap(err, "", "upload failed")
-	}
-	return nil
-}
-
-// writeAgentEnv reuses the token file when it exists, so a reinstall keeps the same token.
-func (e *Engine) writeAgentEnv(ctx context.Context) error {
-	file := quote(Base + "/agent.token")
-	out, err := e.R.Run(ctx, fmt.Sprintf("{ [ -s %s ] || (umask 077; openssl rand -hex 24 > %s); } && cat %s", file, file, file))
-	if err != nil {
-		return err
-	}
-	env := "MUKEN_AGENT_TOKEN=" + strings.TrimSpace(out) + "\n"
-	if hook := e.Cfg.Agent.Webhook; hook != "" {
-		env += "MUKEN_WEBHOOK=" + hook + "\n"
-	}
-	return remote.Upload(ctx, e.R, Base+"/agent.env", []byte(env), "600")
-}
-
-func (e *Engine) startAgent(ctx context.Context) error {
-	port := e.Cfg.Agent.Port
-	cmd := fmt.Sprintf("docker rm -f muken-agent >/dev/null 2>&1; docker run -d --name muken-agent --network muken --restart unless-stopped "+
-		"-p 127.0.0.1:%d:%d --env-file %s -v /var/run/docker.sock:/var/run/docker.sock:ro -v %s:%s:ro -v %s:/muken:ro "+
-		"--entrypoint /muken busybox:stable agent --addr :%d --disk-path %s --base-dir %s >/dev/null",
-		port, port, quote(Base+"/agent.env"), quote(Base), quote(Base), quote(agentBinary), port, quote(Base), quote(Base))
-	if _, err := e.R.Run(ctx, cmd); err != nil {
-		return ui.Wrap(err, "check that Docker can pull busybox", "cannot start the agent")
-	}
-	return nil
-}
-
-func (e *Engine) writeAgentRoute(ctx context.Context) error {
-	route := Base + "/traefik/dynamic/muken-agent.yml"
-	if e.Cfg.Agent.Domain != "" {
-		return remote.Upload(ctx, e.R, route, []byte(RenderAgentRoute(e.Cfg)), "644")
-	}
-	_, err := e.R.Run(ctx, "rm -f "+quote(route))
-	return err
-}
-
-func (e *Engine) AgentToken(ctx context.Context) (string, error) {
-	out, err := e.R.Run(ctx, "cat "+quote(Base+"/agent.token"))
-	if err != nil {
-		return "", ui.Errf("run `muken agent install` first", "no agent token on the server")
-	}
-	return strings.TrimSpace(out), nil
-}
 
 // defaultMaintenancePage is shown when muken.yaml has no maintenance.page.
 const defaultMaintenancePage = `<!doctype html><meta charset=utf-8><title>Maintenance</title><body style="font:16px system-ui;text-align:center;padding:4rem"><h1>Back soon</h1><p>We are updating this site.</p>`

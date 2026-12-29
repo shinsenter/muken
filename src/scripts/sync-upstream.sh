@@ -20,4 +20,4 @@ echo "  reviewed: ${seen:-none}"
 echo "  now:      $now"
 git -C "$sub" diff --stat "$seen" "$now" -- openspec src/webapps/laravel src/php/common docs 2>/dev/null | tail -15
 echo "Task: read the changes in $sub/openspec and the Laravel and SSH docs, update the muken specs that depend on them"
-echo "(image, api, web, history), then set 'reviewed:' in openspec/upstream.md to $now."
+echo "(image, deploy, setup), then set 'reviewed:' in openspec/upstream.md to $now."

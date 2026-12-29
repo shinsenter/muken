@@ -29,12 +29,15 @@ type session struct {
 
 func (sess *session) Close() { _ = sess.engine.R.Close() }
 
+// dial is how a session reaches the server. A test puts a fake server here.
+var dial = dialServer
+
 func connectSession(ctx context.Context, p *ui.Printer, global commonFlags) (*session, error) {
-	cfg, secretValues, err := loadConfigAndSecrets(global)
+	cfg, secretValues, err := loadConfigAndSecrets(p, global)
 	if err != nil {
 		return nil, err
 	}
-	runner, err := dialServer(ctx, p, cfg, global)
+	runner, err := dial(ctx, p, cfg, global)
 	if err != nil {
 		return nil, err
 	}
@@ -46,6 +49,9 @@ func openSessionFromArgs(ctx context.Context, p *ui.Printer, name string, args [
 	var global commonFlags
 	flagSet := newFlags(name, &global)
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
+		return nil, err
+	}
+	if err := maxArgs(flagSet, 0); err != nil {
 		return nil, err
 	}
 	return connectSession(ctx, p, global)
@@ -80,6 +86,9 @@ func cmdDeploy(ctx context.Context, p *ui.Printer, args []string) error {
 	plan := flagSet.Bool("plan", false, "show what would change and change nothing")
 	keepMaintenance := flagSet.Bool("keep-maintenance", false, "if maintenance is on, keep the maintenance page after the deploy")
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
+		return err
+	}
+	if err := maxArgs(flagSet, 0); err != nil {
 		return err
 	}
 	sess, err := connectSession(ctx, p, global)
@@ -161,6 +170,13 @@ func cmdRollback(ctx context.Context, p *ui.Printer, args []string) error {
 	keepMaintenance := flagSet.Bool("keep-maintenance", false, "if maintenance is on, keep the maintenance page after the rollback")
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
 		return err
+	}
+	if err := maxArgs(flagSet, 0); err != nil {
+		return err
+	}
+	// Nobody can answer without a terminal, and a rollback must not run on a default.
+	if !p.Interactive && !p.Yes {
+		return ui.Errf("run: muken rollback --yes", "rollback needs --yes when there is no terminal to confirm it")
 	}
 	sess, err := connectSession(ctx, p, global)
 	if err != nil {
@@ -273,7 +289,7 @@ func cmdScale(ctx context.Context, p *ui.Printer, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.Load(global.config)
+	cfg, err := loadConfig(p, global.config)
 	if err != nil {
 		return err
 	}
@@ -420,6 +436,9 @@ func cmdLogs(ctx context.Context, p *ui.Printer, args []string) error {
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
 		return err
 	}
+	if err := maxArgs(flagSet, 1); err != nil {
+		return err
+	}
 	role := "web"
 	if flagSet.NArg() > 0 {
 		role = flagSet.Arg(0)
@@ -500,7 +519,10 @@ func cmdSSH(_ context.Context, p *ui.Printer, args []string) error {
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
 		return err
 	}
-	cfg, err := config.Load(global.config)
+	if err := maxArgs(flagSet, 0); err != nil {
+		return err
+	}
+	cfg, err := loadConfig(p, global.config)
 	if err != nil {
 		return err
 	}
@@ -534,9 +556,6 @@ func serverIP(cfg *config.Config) (string, error) {
 
 func hostsOf(cfg *config.Config) []string {
 	hosts := append([]string(nil), cfg.Domains...)
-	if cfg.Agent.Domain != "" {
-		hosts = append(hosts, cfg.Agent.Domain)
-	}
 	return hosts
 }
 
@@ -598,10 +617,13 @@ func purgeCache(ctx context.Context, cfg *config.Config) error {
 func cmdDNS(ctx context.Context, p *ui.Printer, args []string) error {
 	var global commonFlags
 	flagSet := newFlags("dns", &global)
-	if err := parseFlags(flagSet, &global, p, args); err != nil {
+	if err := parseSubcommand(flagSet, &global, p, args); err != nil {
 		return err
 	}
-	cfg, err := config.Load(global.config)
+	if err := maxArgs(flagSet, 1); err != nil {
+		return err
+	}
+	cfg, err := loadConfig(p, global.config)
 	if err != nil {
 		return err
 	}

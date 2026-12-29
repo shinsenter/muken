@@ -30,10 +30,6 @@ func RenderRoute(cfg *config.Config, containers []string) string {
 	return renderRoute("muken-"+cfg.App, hostRule(cfg.Domains), cfg.TLS != "none" && len(cfg.Domains) > 0, cfg.Web.Port, sorted)
 }
 
-func RenderAgentRoute(cfg *config.Config) string {
-	return renderRoute("muken-agent", hostRule([]string{cfg.Agent.Domain}), cfg.TLS != "none", cfg.Agent.Port, []string{"muken-agent"})
-}
-
 func renderRoute(id, rule string, secure bool, port int, servers []string) string {
 	var b strings.Builder
 	entry, tls := "web", ""

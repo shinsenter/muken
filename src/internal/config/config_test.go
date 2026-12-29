@@ -57,15 +57,15 @@ func TestParseRejectsUnknownKey(t *testing.T) {
 
 func TestEnvReference(t *testing.T) {
 	t.Setenv("MUKEN_TEST_HOOK", "https://hooks.example.com/x")
-	cfg, err := Parse([]byte(minimal + "agent:\n  webhook: ${env:MUKEN_TEST_HOOK}\n"))
+	cfg, err := Parse([]byte(minimal + "web:\n  env:\n    HOOK: ${env:MUKEN_TEST_HOOK}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Agent.Webhook != "https://hooks.example.com/x" {
-		t.Fatalf("got %q", cfg.Agent.Webhook)
+	if cfg.Web.Env["HOOK"] != "https://hooks.example.com/x" {
+		t.Fatalf("got %q", cfg.Web.Env["HOOK"])
 	}
 	os.Unsetenv("MUKEN_TEST_HOOK")
-	if _, err := Parse([]byte(minimal + "agent:\n  webhook: ${env:MUKEN_TEST_HOOK}\n")); err == nil {
+	if _, err := Parse([]byte(minimal + "web:\n  env:\n    HOOK: ${env:MUKEN_TEST_HOOK}\n")); err == nil {
 		t.Fatal("a missing variable must be an error")
 	}
 }
@@ -148,5 +148,20 @@ func TestSSHKeyPathIsRelativeToTheConfigFolder(t *testing.T) {
 	}
 	if (&Config{}).SSHKeyPath() != "" {
 		t.Error("no key must give an empty path")
+	}
+}
+
+// A file written by an older muken has an agent block. It must still load, with a warning.
+func TestOldAgentBlockLoadsWithAWarning(t *testing.T) {
+	cfg, err := Parse([]byte(minimal + "agent:\n  enabled: true\n  port: 9100\n  webhook: https://hooks.example.com/x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := cfg.Warnings(); len(w) != 1 || !strings.HasPrefix(w[0], "agent:") {
+		t.Fatalf("got %v", w)
+	}
+	plain, err := Parse([]byte(minimal))
+	if err != nil || len(plain.Warnings()) != 0 {
+		t.Fatalf("got %v %v", plain.Warnings(), err)
 	}
 }

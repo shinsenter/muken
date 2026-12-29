@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -34,7 +35,7 @@ type command struct {
 
 var commands = map[string]command{
 	"init":        {cmdInit, "Create muken.yaml by answering a few questions", "Start"},
-	"server":      {cmdServer, "Create or delete a server (DigitalOcean, Hetzner, Vultr, AWS, Google Cloud), or an SSH key for it", "Start"},
+	"server":      {cmdServer, "Create or delete a server (DigitalOcean, Hetzner), or an SSH key for it", "Start"},
 	"up":          {cmdUp, "First time on a server: prepare it, set DNS, deploy", "Start"},
 	"doctor":      {cmdDoctor, "Check config, SSH, Docker, DNS and disk", "Deploy"},
 	"deploy":      {cmdDeploy, "Ship a new version with no downtime, roll back on failure", "Deploy"},
@@ -48,8 +49,7 @@ var commands = map[string]command{
 	"unlock":      {cmdUnlock, "Remove a stale deploy lock", "Operate"},
 	"secrets":     {cmdSecrets, "Keep secrets encrypted in the repository", "Configure"},
 	"dns":         {cmdDNS, "Sync Cloudflare DNS records or purge the cache", "Configure"},
-	"agent":       {cmdAgent, "Install or open the monitoring sidecar", "Configure"},
-	"render":      {cmdRender, "Print Kubernetes manifests or a GitHub Actions workflow", "Configure"},
+	"render":      {cmdRender, "Print a GitHub Actions workflow", "Configure"},
 	"version":     {cmdVersion, "Print the version, or the license with --license", "Other"},
 }
 
@@ -63,9 +63,13 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+	if len(args) == 0 || (args[0] == "help" && len(args) == 1) || args[0] == "-h" || args[0] == "--help" {
 		usage(p)
 		return 0
+	}
+	// `muken help deploy` is `muken deploy -h`.
+	if args[0] == "help" {
+		args = []string{args[1], "-h"}
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
@@ -91,7 +95,7 @@ func run(args []string) int {
 func usage(p *ui.Printer) {
 	first := [][2]string{
 		{"muken init", "Answer a few questions"},
-		{"muken server create", "Optional: get a server at DigitalOcean, Hetzner, Vultr, AWS or Google Cloud"},
+		{"muken server create", "Optional: get a server at DigitalOcean or Hetzner"},
 		{"muken up", "Prepare the server and deploy"},
 	}
 	flags := [][2]string{
@@ -144,8 +148,9 @@ type commonFlags struct {
 
 func newFlags(name string, global *commonFlags) *flag.FlagSet {
 	flagSet := flag.NewFlagSet(name, flag.ContinueOnError)
-	flagSet.SetOutput(os.Stderr)
-	flagSet.Usage = func() { flagUsage(flagSet) }
+	// The flag package would print the error and the help itself, and run() prints it again.
+	flagSet.SetOutput(io.Discard)
+	flagSet.Usage = func() {}
 	flagSet.StringVar(&global.config, "c", config.DefaultFile, "config file")
 	flagSet.StringVar(&global.config, "config", config.DefaultFile, "config file")
 	flagSet.BoolVar(&global.yes, "yes", false, "answer yes to questions")
@@ -155,9 +160,9 @@ func newFlags(name string, global *commonFlags) *flag.FlagSet {
 	return flagSet
 }
 
-func flagUsage(flagSet *flag.FlagSet) {
+func flagUsage(flagSet *flag.FlagSet, out io.Writer) {
 	p := ui.New()
-	p.Out = flagSet.Output()
+	p.Out = out
 	p.Info("Usage: muken %s [flags] [arguments]", flagSet.Name())
 	var items [][2]string
 	flagSet.VisitAll(func(opt *flag.Flag) {
@@ -177,7 +182,11 @@ func flagUsage(flagSet *flag.FlagSet) {
 
 func parseFlags(flagSet *flag.FlagSet, global *commonFlags, p *ui.Printer, args []string) error {
 	if err := flagSet.Parse(args); err != nil {
-		return err
+		if errors.Is(err, flag.ErrHelp) {
+			flagUsage(flagSet, os.Stderr)
+			return err
+		}
+		return ui.Errf("see the flags: muken "+flagSet.Name()+" -h", "%s", err.Error())
 	}
 	p.Yes = global.yes
 	p.Verbose = global.verbose || os.Getenv("MUKEN_VERBOSE") == "1"
@@ -185,6 +194,18 @@ func parseFlags(flagSet *flag.FlagSet, global *commonFlags, p *ui.Printer, args 
 }
 
 // secretsPath maps muken.yaml to muken.secrets.age and staging.yaml to staging.secrets.age.
+// loadConfig is config.Load that also tells the user about keys that no longer do anything.
+func loadConfig(p *ui.Printer, path string) (*config.Config, error) {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, warning := range cfg.Warnings() {
+		p.Warn("%s", warning)
+	}
+	return cfg, nil
+}
+
 func secretsPath(global commonFlags) string {
 	base := strings.TrimSuffix(filepath.Base(global.config), filepath.Ext(global.config))
 	dir := filepath.Dir(global.config)
@@ -194,8 +215,8 @@ func secretsPath(global commonFlags) string {
 	return filepath.Join(dir, base+".secrets.age")
 }
 
-func loadConfigAndSecrets(global commonFlags) (*config.Config, map[string]string, error) {
-	cfg, err := config.Load(global.config)
+func loadConfigAndSecrets(p *ui.Printer, global commonFlags) (*config.Config, map[string]string, error) {
+	cfg, err := loadConfig(p, global.config)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -248,6 +269,9 @@ func cmdVersion(_ context.Context, p *ui.Printer, args []string) error {
 	if err := parseFlags(flagSet, &global, p, args); err != nil {
 		return err
 	}
+	if err := maxArgs(flagSet, 0); err != nil {
+		return err
+	}
 	if *showLicense || *thirdParty {
 		printLicense(p, *thirdParty)
 		return nil
@@ -255,6 +279,36 @@ func cmdVersion(_ context.Context, p *ui.Printer, args []string) error {
 	p.Info("muken %s", version)
 	p.Info("Copyright 2026 Mai Nhut Tan. Apache License 2.0. Run `muken version --license` for the terms.")
 	return nil
+}
+
+// parseSubcommand is parseFlags for a command whose first word is a subcommand (server, secrets,
+// render, dns): flags may also come after the words. Afterwards flagSet.Args() holds the words only.
+func parseSubcommand(flagSet *flag.FlagSet, global *commonFlags, p *ui.Printer, args []string) error {
+	var words []string
+	for {
+		if err := parseFlags(flagSet, global, p, args); err != nil {
+			return err
+		}
+		rest := flagSet.Args()
+		if len(rest) == 0 {
+			break
+		}
+		if used := len(args) - len(rest); used > 0 && args[used-1] == "--" {
+			words = append(words, rest...)
+			break
+		}
+		words, args = append(words, rest[0]), rest[1:]
+	}
+	return parseFlags(flagSet, global, p, append([]string{"--"}, words...))
+}
+
+// maxArgs rejects the words a command does not read, so a flag written after a word
+// (`deploy web --plan`) never runs the command without it.
+func maxArgs(flagSet *flag.FlagSet, n int) error {
+	if flagSet.NArg() <= n {
+		return nil
+	}
+	return ui.Errf("put flags before other arguments: muken "+flagSet.Name()+" [flags] [arguments]", "unexpected argument %q", flagSet.Arg(n))
 }
 
 func upperFirst(s string) string {

@@ -108,8 +108,8 @@ func TestWarnWithoutCode(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "artisan"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := run("", dir, cfg); got != "" {
-		t.Fatalf("project present: no warning expected, got %q", got)
+	if got := run("", dir, cfg); !strings.Contains(got, "No application code") {
+		t.Fatalf("project present, stock image: expected a warning, got %q", got)
 	}
 }
 

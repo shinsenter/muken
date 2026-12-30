@@ -125,14 +125,22 @@ func cmdInit(_ context.Context, p *ui.Printer, args []string) error {
 	return nil
 }
 
-// warnWithoutCode explains why a stock image with no code fails a first deploy:
-// the migration and the workers run before the image creates a project.
-func warnWithoutCode(p *ui.Printer, cfg *config.Config, ownImage, dir string) {
-	if ownImage != "" || (cfg.Web.Migrate == "" && len(cfg.Workers) == 0) || catalog.Detect(dir) != "" {
+// warnWithoutCode explains why a stock image fails a first deploy: it has no code, and
+// the migration and the workers run before the image creates a project. The code in the
+// local folder does not change that, because muken never builds images.
+func warnWithoutCode(p *ui.Printer, cfg *config.Config, ownImage, _ string) {
+	if ownImage != "" || !strings.HasPrefix(cfg.Image, "shinsenter/") || (cfg.Web.Migrate == "" && len(cfg.Workers) == 0) {
 		return
 	}
-	p.Warn("No application code in this folder, and the image %s has none. The migration and the workers run before the image creates a project, so the first deploy would stop at a missing file such as artisan.", cfg.Image)
-	p.Info("  Build your own image from it and set `image:`, or delete `web.migrate` and `workers` in %s for a first look.", "muken.yaml")
+	p.Warn("No application code is in the image %s. The migration and the workers run before the image creates a project, so the first deploy would stop at a missing file such as artisan.", cfg.Image)
+	p.Info("  To ship your own code:")
+	p.Info("  1. Write a Dockerfile: `FROM %s`, then `ADD --chown=$APP_USER:$APP_GROUP . /var/www/html/`. List .env and .muken in .dockerignore.", cfg.Image)
+	p.Info("  2. Build it for the platform of your server, push it to a registry, and set `image:` in muken.yaml.")
+	p.Info("  3. If the registry is private, log in once on the server: `muken ssh`, then `docker login`.")
+	if len(cfg.Web.Volumes) > 0 {
+		p.Info("  A volume on /var/www/html keeps the files of the first release and hides the code of later ones. Change web.volumes to the folders that hold data.")
+	}
+	p.Info("  For a first look without your code, delete `web.migrate` and `workers` from muken.yaml.")
 }
 
 func choosePreset(p *ui.Printer, name, dir string) (catalog.Preset, error) {

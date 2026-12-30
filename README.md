@@ -69,16 +69,25 @@ flowchart LR
 - Servers at DigitalOcean and Hetzner, DNS and certificates through Cloudflare.
 - Presets for every image and app of the shinsenter/php project (WordPress, Laravel, Symfony, Drupal, Nextcloud and more).
 
+muken is made for [shinsenter images](https://github.com/shinsenter/php) 7.0.0 and later. The Apache-based presets (`php-apache`, WordPress, Bedrock, Symfony, Sulu, Drupal, Joomla, Nextcloud and the others built on Apache) need them: older published images answer the health check with HTTP 403, so the deploy does not become healthy.
+
 ## Install
 
-- The binary: download the file for your system from the [Releases page](https://github.com/shinsenter/muken/releases), check its checksum and put it on your `PATH`.
-- The Docker image, if you would rather not install anything: `docker run --rm ghcr.io/shinsenter/muken help`.
+Published versions are on the [Releases page](https://github.com/shinsenter/muken/releases); the guide shows how to [download one or use the Docker image](docs/guide.md#install). If there is none for you yet, build from source with Go 1.26 or newer:
 
-Release files are signed, and each release is scanned for known vulnerabilities before it is published. The guide shows how to check the signature: [Install](docs/guide.md#install).
+```shell
+git clone https://github.com/shinsenter/muken.git
+cd muken
+make build      # writes dist/muken for this machine
+```
+
+The release workflow is written to scan and sign the files it publishes. The guide shows how to check a signature.
 
 ## What it does not do
 
 One server per app, no load balancer over several servers, no database backups, no migration rollback. Servers must run Debian or Ubuntu. These limits are on purpose: the tool stays small enough to read in an afternoon.
+
+Use another tool if you want a web dashboard, one app spread over several servers behind a load balancer, or a server that builds your image from a `git push`.
 
 A deploy has no gap, but a few commands can interrupt the app. The guide lists them in [When an interruption is possible](docs/guide.md#when-an-interruption-is-possible).
 

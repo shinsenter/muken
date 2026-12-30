@@ -1,0 +1,28 @@
+name: Report a run
+description: Tell us how muken went, whether it worked or not
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste keys, tokens, passwords or server addresses. Report a vulnerability by email, see SECURITY.md.
+  - type: input
+    id: preset
+    attributes:
+      label: Preset
+      description: The `preset` in muken.yaml, for example laravel
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: muken version
+      description: The output of `muken version`
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: The command you ran, what you expected and what happened
+    validations:
+      required: true

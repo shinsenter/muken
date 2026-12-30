@@ -3,6 +3,10 @@
 All notable changes are in this file.
 
 ## [Unreleased]
+- Fix: Laravel scheduled tasks no longer run once per web container. muken keeps the scheduler of the image on one web replica, or on none when a worker runs it. It applies from the next deploy; `muken.yaml` does not change.
+- PHP 8.6 is no longer marked as a release candidate.
+- Fix: `muken init` warns that a stock image has no application code also when the folder holds a project, and lists the steps to ship your own image.
+- Fix: the release workflow names the repository, so it can create the GitHub release.
 - `muken render skill` prints a `SKILL.md` for Claude Code and Codex. The menu of `muken` can write it into the project and start `claude` or `codex`. The skill is advice: muken cannot enforce it.
 - `MUKEN_ACCENT` (0-255) changes the accent color of the console.
 - **Breaking:** `muken rollback` without a terminal (CI, cron, a pipe) needs `--yes`. `deploy` did not change.
@@ -33,4 +37,4 @@ All notable changes are in this file.
 - Fix: `muken up` no longer hangs on a server that does not answer SSH. The handshake times out after 15 seconds and Ctrl+C stops it at once.
 - Console output in the style of Laravel: `ui` has sections and dotted rows. Output in CI and pipes has no colors and no prompts. Ctrl+C at a prompt ends the command with exit code 130.
 - The accent color is lime, set in `src/internal/ui/theme.go`. `help`, `status`, `up`, `doctor` and the `-h` page of each command use sections and dotted rows.
-- `muken init` offers the PHP release candidate (`8.6`) and asks for one database or none, then asks about Redis. `muken init --list` uses sections.
+- `muken init` offers PHP `8.6` and asks for one database or none, then asks about Redis. `muken init --list` uses sections.

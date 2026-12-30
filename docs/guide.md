@@ -72,6 +72,9 @@ Words used in this guide:
 
 ## Install
 
+> [!IMPORTANT]
+> Downloads and the Docker image exist only for published versions, listed on the [Releases page](https://github.com/shinsenter/muken/releases). The commands below use `v0.1.0`: replace it with a version from that page. A pre-release such as `v0.1.0-rc1` gives the image its own tag only, not `latest`. If the page does not list what you need, [build from source](#build-from-source). Until then, commands that fetch muken or its image fail, and so does the workflow of `muken render ci`.
+
 ### The binary
 
 Download a binary from the [Releases page](https://github.com/shinsenter/muken/releases) (tags look like `v0.1.0`), check it and put it on your `PATH`:
@@ -205,7 +208,15 @@ cosign verify ghcr.io/shinsenter/muken:0.1.0 \
 
 ### Build from source
 
-You need Go 1.26 or newer. `make dist` writes a binary per platform to `dist/`: Linux (amd64, arm64, 32-bit arm), macOS and Windows (amd64, arm64).
+You need Go 1.26 or newer.
+
+```shell
+git clone https://github.com/shinsenter/muken.git
+cd muken
+make build        # writes dist/muken for this machine
+```
+
+`make dist` writes a binary per platform to `dist/`: Linux (amd64, arm64, 32-bit arm), macOS and Windows (amd64, arm64).
 
 > [!NOTE]
 > The Windows and 32-bit arm builds are only compiled, never run. On Windows muken does not use the OpenSSH agent, so the key must have no passphrase, and `muken ssh`, `exec` and `logs -f` need the `ssh` program. Use Windows Terminal: an old console may show color codes as text.
@@ -224,7 +235,7 @@ muken asks:
 
 - what you want to run (it guesses from `composer.json`)
 - the domain, and an email for certificates
-- which PHP version (the list includes the release candidate `8.6` for testing)
+- which PHP version (8.4 is preselected)
 - which database, or none
 - whether you want Redis or background workers
 
@@ -258,6 +269,9 @@ muken init --preset laravel --domain shop.example.com --email me@example.com \
 > `YOUR_SERVER_IP`, `shop.example.com` and `me@example.com` are placeholders. Replace each one with your own value before you run a command from this guide. `example.com` is a name reserved for documentation, so it never belongs to anyone.
 
 `muken init --list` lists everything it knows: the plain PHP images (`php-nginx`, `php-apache`, `php-roadrunner`, `php-frankenphp`) and the apps in `src/webapps/` (WordPress, Laravel, Symfony, Drupal, Nextcloud and more).
+
+> [!IMPORTANT]
+> muken is made for [shinsenter images](https://github.com/shinsenter/php) 7.0.0 and later. The Apache-based presets (`php-apache`, WordPress, Bedrock, Symfony, Sulu, Drupal, Joomla, Nextcloud and the others built on Apache) need them: older published images answer the health check with HTTP 403, so the deploy does not become healthy. The full list: `php-apache`, `symfony`, `sulu`, `wordpress`, `bedrock`, `drupal`, `joomla`, `grav`, `kirby`, `nextcloud`, `matomo`, `mautic`, `espocrm`, `prestashop`, `cakephp5`, `codeigniter4`, `yii`.
 
 ### 2. Get a server
 
@@ -377,7 +391,9 @@ A deploy has no gap. Some other commands and some servers can interrupt the app,
 | First `muken up` on a server that already runs Docker and has no `/etc/docker/daemon.json` | Docker restarts to apply the log settings. Every container on the server stops, and those without a restart policy stay stopped | Create `/etc/docker/daemon.json` first, for example `{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}`. muken then does not restart Docker. Or use a new server |
 | First `muken up` on a server that runs other services | muken turns on the `ufw` firewall and opens only SSH (`server.port`), 80 and 443. If the firewall was off, every other incoming port is blocked | Run `ufw allow <port>` for your other services first, or use a server only for muken |
 | `muken up` after a change of `email`, `tls`, `server.traefik_image` or the Cloudflare token | The proxy restarts. Every app on the server drops open connections for a few seconds | Change them when traffic is low |
-| `muken maintenance on` | By design, every visitor gets HTTP 503 until you run `off`. `off` may return about 2 seconds of HTTP 502 | Pick a quiet time |
+| `muken maintenance on` | By design, every visitor gets HTTP 503 until you run `off` | Pick a quiet time |
+| `muken maintenance off` | About 2 seconds of HTTP 502 followed it in the one run on a real server. The cause is not confirmed | Pick a quiet time, and check your site after it |
+| First deploy of an app whose database tables do not exist yet | The app can answer HTTP 500 while muken reports "live", until the migrations have run. The health check does not test your database | Check with `muken exec php artisan migrate:status` (Laravel), run the migrations, and set `web.smoke_path` to a page that reads the database |
 | `muken deploy` of a release that passes the health check but fails real requests | Visitors get errors (for example HTTP 500) until you roll back | Set `web.smoke_path` to a URL that exercises the app |
 | `muken rollback` | Traffic moves with no gap, but migrations are not undone. The old code may fail on the new schema | Write migrations that work with both versions |
 | `muken dns sync` and `cloudflare.ssl_mode` | muken changes the A records and the SSL mode of the zone. `strict` needs a valid certificate on the server. Without one, visitors get a Cloudflare 52x error, for example 525 or 526 | Choose an `ssl_mode` that fits the certificate of your server |
@@ -499,14 +515,25 @@ muken secrets set APP_KEY=base64:...
 muken up
 ```
 
-Build your own image from `shinsenter/laravel` with your code inside, push it, and set `image:` to it.
+Build your own image from `shinsenter/laravel` with your code inside, push it, and set `image:` to it. A starting point, which was not tested with muken:
+
+```dockerfile
+FROM shinsenter/laravel:latest
+ADD --chown=$APP_USER:$APP_GROUP . /var/www/html/
+```
+
+1. List `.env` and `.muken` in `.dockerignore`, so your secrets do not end up in the image. The project folder needs its `vendor/` folder, or add a step that runs `composer install`.
+2. Build for the platform of your server, then push: `docker build --platform linux/amd64 -t ghcr.io/you/app:1 . && docker push ghcr.io/you/app:1`.
+3. For a private registry, log in once on the server (see [Private images](#private-images)).
+
+Scheduled tasks: the image runs the Laravel scheduler in every web container, so muken turns it off (`LARAVEL_ENABLE_SCHEDULER=0`) on all web replicas but the first, or on all of them when a worker command runs `schedule:work` or `schedule:run`. This applies from your next deploy, and `muken.yaml` does not change. A worker that starts the scheduler through your own script is not recognised: set `LARAVEL_ENABLE_SCHEDULER: "0"` in `web.env`. During a deploy the old and the new release run side by side for a short time, so a task can run twice. Use `onOneServer()` with a shared cache such as Redis for tasks where that matters.
 
 The stock `shinsenter/laravel` image has no application code. It creates a new Laravel project when the web container starts. For a first look with the stock image:
 
 | Topic | What to do |
 |---|---|
 | Migration and workers | They run before the project exists, in a throwaway container. Delete `web.migrate` and `workers` from `muken.yaml`. `muken init` warns about this |
-| Migration and scheduler in the image | The image runs `artisan migrate` itself at start (`LARAVEL_AUTO_MIGRATION`) and runs the scheduler (`LARAVEL_ENABLE_SCHEDULER`) |
+| Migration in the image | The image runs `artisan migrate` itself at start (`LARAVEL_AUTO_MIGRATION`) |
 | Tables missing | In the test run (see [What is tested and what is not](#what-is-tested-and-what-is-not)) the tables were not created that way. Check with `muken exec php artisan migrate:status`, and run `muken exec php artisan migrate --force` if needed |
 | Slow first start | Downloading the project takes more than the default 120 seconds. Raise `web.health_timeout`, for example to `600s` |
 | Keeping data | Without a volume each release builds a new project. Add a volume for anything you want to keep |

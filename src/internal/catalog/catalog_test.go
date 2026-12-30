@@ -49,8 +49,8 @@ func TestImageFor(t *testing.T) {
 	if got := preset.ImageFor("8.3"); got != "shinsenter/php:8.3-fpm-nginx" {
 		t.Fatalf("got %s", got)
 	}
-	if got := preset.ImageFor(PHPReleaseCandidate); got != "shinsenter/php:8.6-fpm-nginx" {
-		t.Fatalf("release candidate: got %s", got)
+	if got := preset.ImageFor("8.6"); got != "shinsenter/php:8.6-fpm-nginx" {
+		t.Fatalf("newest version: got %s", got)
 	}
 	if got := preset.ImageFor(""); got != "shinsenter/php:"+DefaultPHP+"-fpm-nginx" {
 		t.Fatalf("default: got %s", got)

@@ -43,7 +43,7 @@ var PHPVersions = []string{"8.6", "8.5", "8.4", "8.3", "8.2"}
 // PHPReleaseCandidate is the version in PHPVersions that is not released yet.
 // Its image tag has no suffix, so only the question in `muken init` marks it.
 // Set it to "" when the version is released.
-const PHPReleaseCandidate = "8.6"
+const PHPReleaseCandidate = ""
 
 const DefaultPHP = "8.4"
 

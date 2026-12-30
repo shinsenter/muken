@@ -45,6 +45,19 @@ WHEN `web.smoke_path` is set, the system SHALL request it through the proxy afte
 
 Tests: `TestSmokeFailureRestoresRoute`
 
+### Requirement: Run the Laravel scheduler in one place
+The system SHALL start at most one web container of a release with the scheduler of the shinsenter Laravel images on, and none when a worker command runs `schedule:work` or `schedule:run`.
+
+#### Scenario: No scheduler worker
+- **WHEN** the release has more than one web replica
+- **THEN** every replica after the first starts with `LARAVEL_ENABLE_SCHEDULER=0`
+
+#### Scenario: A scheduler worker
+- **WHEN** a worker command runs the scheduler
+- **THEN** every web container starts with `LARAVEL_ENABLE_SCHEDULER=0`
+
+Tests: `TestSchedulerRunsInOnePlace`
+
 ### Requirement: One deploy at a time
 The system SHALL hold a lock on the server for the whole deploy.
 

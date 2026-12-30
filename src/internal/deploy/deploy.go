@@ -274,6 +274,7 @@ func (e *Engine) runBase(name, role, release string) []string {
 
 func (e *Engine) startWeb(ctx context.Context, image, release string) ([]string, error) {
 	web := e.Cfg.Web
+	scheduled := e.hasSchedulerWorker()
 	var started []string
 	for i := 1; i <= web.Replicas; i++ {
 		name := e.containerName("web", release, i)
@@ -285,6 +286,11 @@ func (e *Engine) startWeb(ctx context.Context, image, release string) ([]string,
 		if web.CPUs != "" {
 			args = append(args, "--cpus", web.CPUs)
 		}
+		// The Laravel images of shinsenter run the scheduler in every web container, so
+		// only one may keep it, and none when a worker runs it. Other images ignore this.
+		if i > 1 || scheduled {
+			args = append(args, "-e", "LARAVEL_ENABLE_SCHEDULER=0")
+		}
 		args = append(args, image)
 		if _, err := e.R.Run(ctx, cmdline(args...)); err != nil {
 			return started, ui.Wrap(err, "check the image name and server disk space", "cannot start %s", name)
@@ -292,6 +298,15 @@ func (e *Engine) startWeb(ctx context.Context, image, release string) ([]string,
 		started = append(started, name)
 	}
 	return started, nil
+}
+
+func (e *Engine) hasSchedulerWorker() bool {
+	for _, worker := range e.Cfg.Workers {
+		if strings.Contains(worker.Command, "schedule:work") || strings.Contains(worker.Command, "schedule:run") {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) startWorkers(ctx context.Context, image, release string) ([]string, error) {

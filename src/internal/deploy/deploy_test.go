@@ -687,3 +687,33 @@ func TestPlanWithoutDomainsDoesNotPrintAnEmptyName(t *testing.T) {
 		}
 	}
 }
+
+// webWithoutScheduler lists the replica numbers of the web containers that start with the scheduler off.
+func webWithoutScheduler(f *remote.Fake) string {
+	var off []string
+	for _, call := range f.Calls {
+		for _, i := range []string{"1", "2"} {
+			if strings.Contains(call, "'--name' 'muken-blog-web-20261116T100000-"+i+"'") && strings.Contains(call, "'-e' 'LARAVEL_ENABLE_SCHEDULER=0'") {
+				off = append(off, i)
+			}
+		}
+	}
+	return strings.Join(off, ",")
+}
+
+func TestSchedulerRunsInOnePlace(t *testing.T) {
+	for _, tc := range []struct{ command, off string }{
+		{"php artisan queue:work", "2"},
+		{"php artisan schedule:work", "1,2"},
+		{"while true; do php artisan schedule:run; sleep 60; done", "1,2"},
+	} {
+		f := healthy()
+		e := engine(t, strings.Replace(cfgText, "php artisan queue:work", tc.command, 1), f)
+		if _, err := e.Deploy(context.Background(), DeployOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := webWithoutScheduler(f); got != tc.off {
+			t.Errorf("worker %q: scheduler off on web replicas %q, want %q", tc.command, got, tc.off)
+		}
+	}
+}
